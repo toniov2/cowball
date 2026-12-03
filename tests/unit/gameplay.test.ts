@@ -10,6 +10,7 @@ import {
   computeFogModulation,
   computeSpotLightProfile,
 } from '../../src/core/lighting-sun';
+import { decodeReplayCode, encodeReplayCode } from '../../src/modules/replay';
 
 interface PhysicsApi {
   moveVelocity(vx: number, vy: number, targetX: number, targetY: number, dt: number, out?: { vx: number; vy: number }): { vx: number; vy: number };
@@ -43,8 +44,9 @@ interface PhysicsApi {
       ballVy: number;
       reach: number;
       phase: number;
+      sprinting?: boolean;
     },
-    dt: number,
+    dt?: number,
   ): { x: number; y: number; vx: number; vy: number; sharpCut: boolean };
   computeQuadrupedGait(
     phase: number,
@@ -662,6 +664,56 @@ describe('FC 27 physics, dynamic weather, grass & PC controls', () => {
     expect(career).toContain('careerMatchCampV71');
     expect(career).toContain('careerToggleRotateV71');
     expect(career).toContain('wageCap');
+  });
+
+  it('supports FC-27 sprint knock-on dribble, directional first touch, and late-flight Magnus curl', () => {
+    const api = sandbox.window.CowballPhysicsV47 as PhysicsApi;
+
+    const jog = api.stepRealisticDribble({
+      cowX: 100, cowY: 100, cowVx: 2.1, cowVy: 0, cowAng: 0,
+      inputX: 1, inputY: 0, ballX: 124, ballY: 100, ballVx: 2.1, ballVy: 0,
+      reach: 26, phase: 0.6, sprinting: false,
+    });
+    const sprint = api.stepRealisticDribble({
+      cowX: 100, cowY: 100, cowVx: 2.1, cowVy: 0, cowAng: 0,
+      inputX: 1, inputY: 0, ballX: 124, ballY: 100, ballVx: 2.1, ballVy: 0,
+      reach: 26, phase: 0.6, sprinting: true,
+    });
+    expect(sprint.x - 100).toBeGreaterThan(jog.x - 100);
+
+    const alignedTouch = api.computeFirstTouch(10, 0, 1, 0, 1, 0, true, 88);
+    const awkwardTouch = api.computeFirstTouch(10, 0, 1, 0, 0, 1, true, 62);
+    expect(awkwardTouch.knockDist).toBeGreaterThan(alignedTouch.knockDist);
+
+    const airStep = api.stepBallDynamics(14, 0, 1.2, 0.05, 0.04, 0, 0, 0, 'clear', 0, false, 1);
+    expect(Math.abs(airStep.vy)).toBeGreaterThan(0);
+    expect(airStep.spin).toBeGreaterThan(0.039);
+  });
+
+  it('encodes and decodes CBREP1 replay codes in TypeScript module and locks cow coats across passes', () => {
+    const f0 = new Float32Array([10, 20, 0.5, 0, 0.1, 30, 40, -0.2, 0.1, 1.2, 15, 25, 0.4, 0.2, 0.5]);
+    const f1 = new Float32Array([12, 21, 0.6, 0, 0.15, 29, 41, -0.2, 0.1, 1.25, 18, 27, 0.5, 0.2, 0.8]);
+    const f2 = new Float32Array([14, 22, 0.7, 0, 0.2, 28, 42, -0.2, 0.1, 1.3, 21, 29, 0.6, 0.2, 0.6]);
+    const f3 = new Float32Array([16, 23, 0.8, 0, 0.25, 27, 43, -0.2, 0.1, 1.35, 24, 31, 0.7, 0.2, 0.3]);
+    const code = encodeReplayCode([f0, f1, f2, f3]);
+    expect(code.startsWith('CBREP1:')).toBe(true);
+    const decoded = decodeReplayCode(code);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.n).toBe(2);
+    expect(decoded!.frames.length).toBe(4);
+    expect(decoded!.frames[3][0]).toBeCloseTo(16, 1);
+
+    const root = process.cwd();
+    const core = fs.readFileSync(path.join(root, 'js', 'cowball-core.js'), 'utf8');
+    const ut = fs.readFileSync(path.join(root, 'src', 'modules', 'ut.ts'), 'utf8');
+    const career = fs.readFileSync(path.join(root, 'src', 'modules', 'career.ts'), 'utf8');
+    const v72Css = fs.readFileSync(path.join(root, 'styles', 'cowball-v72.css'), 'utf8');
+
+    expect(core).toContain('isAvatarCow');
+    expect(core).toContain('customCoat');
+    expect(ut).toContain('uxPitchHud');
+    expect(career).toContain('c42ClubHeader');
+    expect(v72Css).toContain('cb74MenuRise');
   });
 });
 

@@ -2,7 +2,7 @@
    - code/pages: network first, cache fallback (updates arrive immediately when online)
    - audio/images/Three.js: cache first
    - the page asks us to "warm" the cache with every file listed below after the first start. */
-const VERSION = 'cowball-v72-1';
+const VERSION = 'cowball-v75-1';
 const CODE = ['./', 'index.html', 'manifest.webmanifest', 'assets/icons/cowball-icon.png', 'js/three.min.js',
   'styles/cowball-fonts.css',
   'assets/fonts/font-inter-400.woff', 'assets/fonts/font-inter-600.woff', 'assets/fonts/font-inter-700.woff',

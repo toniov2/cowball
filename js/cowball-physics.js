@@ -230,11 +230,14 @@
     const absAngDiff = Math.abs(angDiff);
 
     const cowSpd = Math.hypot(st.cowVx || 0, st.cowVy || 0);
-    const strideTap = cowSpd > 0.35 ? Math.max(0, Math.sin((Number(st.phase) || 0) * 2)) * 2.8 * clamp(cowSpd / 2.2, 0, 1) : 0;
-    const desiredRadius = reach + strideTap;
+    const sprinting = !!st.sprinting && cowSpd > 1.75;
+    const stridePhase = (Number(st.phase) || 0) * 2;
+    const strideTap = cowSpd > 0.35 ? Math.max(0, Math.sin(stridePhase)) * 2.8 * clamp(cowSpd / 2.2, 0, 1) : 0;
 
     // Orbit smoothly around the outside of the cow instead of snapping through the torso on sharp cuts.
     const sharpCut = inMag > 0.2 && Math.abs(inputDelta) > 1.35 && cowSpd > 1.45;
+    const sprintKnock = (sprinting && !sharpCut) ? Math.max(0, Math.sin(stridePhase + 0.35)) * 4.4 : 0;
+    const desiredRadius = reach + strideTap + sprintKnock;
     const orbitRate = (sharpCut || absAngDiff > 1.2) ? 0.22 : 0.42;
     const orbitAlpha = dampAlpha(orbitRate, step);
     const nextAng = curAng + angDiff * orbitAlpha;
@@ -333,18 +336,20 @@
     return res;
   }
 
-  // Weather/surface-aware locomotion: wet turf reduces braking grip & widens high-speed turns; snow increases drag.
+  // Weather/surface-aware EA FC 27 locomotion: agile R1 dribble cuts, jockey strafe inertia, wet slip & snow drag.
   function moveVelocitySurface(vx, vy, targetX, targetY, surface, dt, out) {
     dt = clamp(Number(dt) || 1, 0.1, 3);
     const surf = surface || {};
     const wetness = clamp(Number(surf.wetness) || 0, 0, 1);
     const isSnow = !!surf.snow;
+    const isAgile = !!surf.agile;
+    const isJockey = !!surf.jockey;
     const speed = Math.hypot(vx, vy);
     const targetSpeed = Math.hypot(targetX, targetY);
     const res = out || { vx: 0, vy: 0 };
     if (targetSpeed < 0.015) {
-      const coastBase = isSnow ? 0.19 : 0.145 * (1 - wetness * 0.28);
-      const decayBase = isSnow ? 0.885 : 0.91 + wetness * 0.025;
+      const coastBase = isSnow ? 0.19 : (isJockey ? 0.22 : isAgile ? 0.18 : 0.145) * (1 - wetness * 0.28);
+      const decayBase = isSnow ? 0.885 : (isAgile || isJockey ? 0.875 : 0.91) + wetness * 0.025;
       const nextSpeed = Math.max(0, speed * Math.pow(decayBase, dt) - coastBase * dt);
       if (speed < 0.001 || nextSpeed <= 0.012) { res.vx = 0; res.vy = 0; return res; }
       const scale = nextSpeed / speed;
@@ -357,20 +362,24 @@
     const delta = wrapAngle(targetAngle - currentAngle);
     const normalizedSpeed = clamp(speed / 2.35, 0, 1);
 
-    const gripMul = isSnow ? 0.84 : (1 - wetness * 0.18);
+    const gripMul = (isSnow ? 0.84 : (1 - wetness * 0.18)) * (isAgile ? 1.38 : isJockey ? 1.26 : 1.0);
     const turnRate = (0.12 + (1 - normalizedSpeed) * 0.15) * gripMul;
     const nextAngle = speed > 0.08
       ? currentAngle + clamp(delta, -turnRate * dt, turnRate * dt)
       : targetAngle;
 
     const absDelta = Math.abs(delta);
-    const turnFactor = absDelta > 1.85 ? 0.44 : absDelta > 1.1 ? 0.68 : 1;
+    const cutEase = isAgile ? 0.66 : isJockey ? 0.72 : 0.44;
+    const midEase = isAgile ? 0.84 : isJockey ? 0.86 : 0.68;
+    const turnFactor = absDelta > 1.85 ? cutEase : absDelta > 1.1 ? midEase : 1;
     const desiredSpeed = targetSpeed * turnFactor * (isSnow ? 0.93 : 1);
+    const accelBoost = isAgile ? 1.26 : isJockey ? 1.18 : 1.0;
     const accelRate = (desiredSpeed >= speed
       ? (0.142 + (1 - normalizedSpeed) * 0.088)
-      : (absDelta > 1.4 ? 0.24 : 0.17)) * (isSnow ? 0.88 : (1 - wetness * 0.10));
+      : (absDelta > 1.4 ? 0.25 : 0.175)) * (isSnow ? 0.88 : (1 - wetness * 0.10)) * accelBoost;
     const nextSpeed = speed + clamp(desiredSpeed - speed, -accelRate * dt, accelRate * dt);
-    const carryBlend = clamp((0.14 + wetness * 0.09) * normalizedSpeed * Math.sin(absDelta), 0, 0.30);
+    const carryMul = isAgile ? 0.075 : isJockey ? 0.095 : 0.14;
+    const carryBlend = clamp((carryMul + wetness * 0.09) * normalizedSpeed * Math.sin(absDelta), 0, 0.30);
     const mvx = Math.cos(nextAngle) * nextSpeed;
     const mvy = Math.sin(nextAngle) * nextSpeed;
     const invBlend = 1 - carryBlend;
@@ -379,7 +388,7 @@
     return res;
   }
 
-  // FC27-style ball flight & rolling dynamics: quadratic v^2 aerodynamic drag, Magnus dip/float, wet hydroplaning & snow drag.
+  // FC27-style ball flight & rolling dynamics: v^2 aerodynamic drag, knuckleball micro-flutter, late Magnus curl/dip, wet hydroplaning & snow drag.
   function stepBallDynamics(vx, vy, h, vh, spin, topspin, windX, windY, weather, wetness, lowGrav, dt, out) {
     const step = clamp(Number(dt) || 1, 0.05, 3);
     let nvx = Number(vx) || 0;
@@ -411,17 +420,25 @@
       nvy *= k;
     }
 
-    // Lateral Magnus curl + vertical topspin dip / backspin float
+    // Lateral Magnus curl with late-flight whip OR high-power low-spin knuckleball vortex flutter
     const sp1 = Math.hypot(nvx, nvy);
     if (Math.abs(nSpin) > 0.0001 && sp1 > 0.35) {
       const nx = -nvy / sp1;
       const ny = nvx / sp1;
-      const mag = nSpin * clamp(sp1 / 8.5, 0.2, 1.45) * step;
+      const lateWhip = air ? (0.90 + clamp(1 - sp1 / 24, 0, 0.36)) : 1;
+      const mag = nSpin * clamp(sp1 / 8.5, 0.2, 1.45) * lateWhip * step;
       nvx += nx * mag;
       nvy += ny * mag;
-      nSpin *= Math.pow(air ? 0.990 : 0.980, step);
+      nSpin *= Math.pow(air ? 0.992 : 0.980, step);
     } else if (Math.abs(nSpin) > 0.0001) {
       nSpin *= Math.pow(0.88, step);
+    } else if (air && sp1 > 13.8 && nh > 0.22 && Math.abs(nTop) < 0.016) {
+      // Deterministic vortex-shedding knuckleball sway on ferocious low-spin strikes
+      const nx = -nvy / sp1;
+      const ny = nvx / sp1;
+      const flutter = Math.sin(nh * 4.2 + sp1 * 0.65) * clamp((sp1 - 13.8) / 7.5, 0, 1) * 0.022 * step;
+      nvx += nx * flutter;
+      nvy += ny * flutter;
     }
 
     // Gravity + vertical Magnus lift (positive nTop = topspin dip; negative nTop = backspin float)
@@ -437,10 +454,10 @@
         if (nvh < -0.055) {
           const hit = -nvh;
           bounced = hit;
-          // Wet grass makes low fast balls skip/skid forward; snow absorbs bounce.
-          const bounceK = isSnow ? 0.50 : (0.60 + wet * 0.08);
+          // Wet grass makes low fast balls skip/skid forward; snow absorbs bounce; topspin drives lower/faster rebound.
+          const bounceK = isSnow ? 0.50 : clamp(0.60 + wet * 0.08 - Math.max(0, nTop) * 1.4, 0.46, 0.72);
           nvh = hit * bounceK;
-          const slideK = isSnow ? 0.90 : (0.942 + wet * 0.032);
+          const slideK = isSnow ? 0.90 : clamp(0.942 + wet * 0.032 + Math.max(0, nTop) * 0.65, 0.90, 0.99);
           nvx *= slideK;
           nvy *= slideK;
           // Spin bites into turf on bounce
@@ -469,32 +486,110 @@
     return res;
   }
 
-  // First-touch control quality: calm reception cushions dead; sprinting into a fast pass knocks the ball ahead.
+  // First-touch control quality: directional alignment + skill cushion calm receptions, whereas sprinting or awkward-angle traps knock ahead.
   function computeFirstTouch(ballVx, ballVy, cowVx, cowVy, dirX, dirY, isSprinting, passStat, out) {
     const res = out || { vx: 0, vy: 0, knockDist: 0, cleanTrap: true };
     const relSpd = Math.hypot((ballVx || 0) - (cowVx || 0), (ballVy || 0) - (cowVy || 0));
     const ctrlSkill = clamp((Number(passStat) || 68) / 100, 0.35, 1.0);
     const dm = Math.hypot(dirX || 0, dirY || 0) || 1;
     const ux = (dirX || 0) / dm, uy = (dirY || 0) / dm;
+    const bvLen = Math.hypot(ballVx || 0, ballVy || 0);
+    const align = bvLen > 0.5 ? ((ballVx * ux + ballVy * uy) / bvLen) : 1;
+    const mismatch = clamp((1 - align) * 0.5, 0, 1);
     if (isSprinting && relSpd > 3.2) {
-      const knock = clamp((relSpd - 2.4) * (0.28 - ctrlSkill * 0.08), 0.8, 3.4);
+      const knock = clamp((relSpd - 2.4) * (0.31 - ctrlSkill * 0.09) * (1 + mismatch * 0.24), 0.85, 3.6);
       res.vx = (cowVx || 0) + ux * knock;
       res.vy = (cowVy || 0) + uy * knock;
       res.knockDist = knock;
       res.cleanTrap = false;
     } else if (relSpd > 8.5) {
-      // Heavy pass hits boots and cushions softly forward
-      const cushion = clamp((relSpd - 8.5) * (0.24 - ctrlSkill * 0.12), 0.25, 2.2);
+      const cushion = clamp((relSpd - 8.5) * (0.26 - ctrlSkill * 0.12) * (1 + mismatch * 0.28), 0.22, 2.35);
       res.vx = (cowVx || 0) + ux * cushion;
       res.vy = (cowVy || 0) + uy * cushion;
       res.knockDist = cushion;
       res.cleanTrap = false;
     } else {
-      res.vx = (cowVx || 0) * 0.85;
-      res.vy = (cowVy || 0) * 0.85;
+      const trapCarry = 0.82 + ctrlSkill * 0.06;
+      res.vx = (cowVx || 0) * trapCarry;
+      res.vy = (cowVy || 0) * trapCarry;
       res.knockDist = 0;
       res.cleanTrap = true;
     }
+    return res;
+  }
+
+  // EA FC 27 shoulder-to-shoulder & shield leverage duel resolver (zero-allocation).
+  function resolveBodyDuel(avx, avy, ma, bvx, bvy, mb, nx, ny, shieldingA, shieldingB, out) {
+    const res = out || { impAx: 0, impAy: 0, impBx: 0, impBy: 0, stumbleA: 0, stumbleB: 0, impact: 0 };
+    const rvx = (bvx || 0) - (avx || 0);
+    const rvy = (bvy || 0) - (avy || 0);
+    const vn = rvx * nx + rvy * ny;
+    const relSpd = Math.hypot(rvx, rvy);
+    const effMa = Math.max(0.4, Number(ma) || 1) * (shieldingA ? 1.32 : 1.0);
+    const effMb = Math.max(0.4, Number(mb) || 1) * (shieldingB ? 1.32 : 1.0);
+    const invSum = 1 / (effMa + effMb);
+    const restitution = (shieldingA || shieldingB) ? 0.34 : 0.24;
+    const imp = vn < 0 ? -(1 + restitution) * vn : 0;
+    res.impAx = -imp * effMb * invSum * nx;
+    res.impAy = -imp * effMb * invSum * ny;
+    res.impBx = imp * effMa * invSum * nx;
+    res.impBy = imp * effMa * invSum * ny;
+    const approach = -vn;
+    const impact = approach > 1.15 ? clamp((approach - 1.15) / 3.4, 0.16, 0.92)
+      : (relSpd > 2.55 && approach > 0.35 ? clamp((relSpd - 2.3) / 6.0, 0.12, 0.32) : 0);
+    res.impact = impact;
+    const ratioA = effMb * invSum;
+    const ratioB = effMa * invSum;
+    res.stumbleA = impact > 0.34 ? clamp(impact * ratioA * 1.9, 0, 1) : 0;
+    res.stumbleB = impact > 0.34 ? clamp(impact * ratioB * 1.9, 0, 1) : 0;
+    return res;
+  }
+
+  // EA FC 27 aerial chest cushion vs header deflection.
+  function computeAerialDeflection(bvx, bvy, bvh, bh, cvx, cvy, fx, fy, isHeader, phyStat, out) {
+    const res = out || { vx: 0, vy: 0, vh: 0, h: 0, mode: 'chest' };
+    const fm = Math.hypot(fx || 0, fy || 0) || 1;
+    const ux = (fx || 1) / fm, uy = (fy || 0) / fm;
+    const skill = clamp((Number(phyStat) || 70) / 100, 0.35, 1.0);
+    const height = Math.max(0, Number(bh) || 0);
+    if (isHeader) {
+      const inSpd = Math.hypot(bvx || 0, bvy || 0);
+      const headPow = clamp(5.2 + inSpd * 0.42 + skill * 3.4, 5.5, 13.8);
+      res.vx = ux * headPow + (cvx || 0) * 0.55;
+      res.vy = uy * headPow + (cvy || 0) * 0.55;
+      res.vh = clamp(0.06 + (1 - skill * 0.35) * 0.08, 0.05, 0.15);
+      res.h = Math.max(0.88, height * 0.92);
+      res.mode = 'header';
+    } else {
+      // Chest cushion drops ball smoothly ahead of stride
+      const dropSpd = clamp(1.1 + skill * 0.7, 1.0, 2.2);
+      res.vx = (cvx || 0) * 0.85 + ux * dropSpd + (bvx || 0) * 0.12;
+      res.vy = (cvy || 0) * 0.85 + uy * dropSpd + (bvy || 0) * 0.12;
+      res.vh = Math.min(Number(bvh) || 0, 0.015);
+      res.h = Math.max(0.06, height * 0.44);
+      res.mode = 'chest';
+    }
+    return res;
+  }
+
+  // Metallic post restitution with tangential spin bite on grazing shots.
+  function deflectOffCylindricalPost(bvx, bvy, curve, nx, ny, out) {
+    const res = out || { vx: 0, vy: 0, curve: 0, hitSpeed: 0 };
+    const vn = (bvx || 0) * nx + (bvy || 0) * ny;
+    if (vn >= 0) {
+      res.vx = bvx || 0; res.vy = bvy || 0; res.curve = curve || 0;
+      res.hitSpeed = Math.hypot(res.vx, res.vy);
+      return res;
+    }
+    const tx = -ny, ty = nx;
+    const vt = (bvx || 0) * tx + (bvy || 0) * ty;
+    const rest = 0.78;
+    const rvx = (bvx || 0) - (1 + rest) * vn * nx + clamp(vt * 0.08, -0.8, 0.8) * tx;
+    const rvy = (bvy || 0) - (1 + rest) * vn * ny + clamp(vt * 0.08, -0.8, 0.8) * ty;
+    res.vx = rvx;
+    res.vy = rvy;
+    res.curve = clamp((curve || 0) * 0.6 + vt * 0.0028, -0.075, 0.075);
+    res.hitSpeed = Math.hypot(rvx, rvy);
     return res;
   }
 
@@ -512,6 +607,9 @@
     applyWeatherWind,
     stepBallDynamics,
     computeFirstTouch,
+    resolveBodyDuel,
+    computeAerialDeflection,
+    deflectOffCylindricalPost,
     timedShotBonus,
     shotExpectedGoals,
     computeDirectionalShadowRig,

@@ -112,29 +112,33 @@
       const py = clamp(baseLaneY * 0.68 + homeY * 0.32, input.top + 26, input.bottom - 26);
 
       // Distance from defender markers & passing lane openness.
-      let minOpp = 999;
+      let minOppSq = 999 * 999;
       let laneBlocked = false;
       const lx = px - ballX, ly = py - ballY;
       const l2 = lx * lx + ly * ly || 1;
       for (let oi = 0; oi < oppLen; oi++) {
         const o = opponents[oi];
         if (!o || o.role === 'gk') continue;
-        const d = Math.hypot(o.x - px, o.y - py);
-        if (d < minOpp) minOpp = d;
+        const odx = o.x - px, ody = o.y - py;
+        const dSq = odx * odx + ody * ody;
+        if (dSq < minOppSq) minOppSq = dSq;
         if (!laneBlocked) {
           const t = clamp(((o.x - ballX) * lx + (o.y - ballY) * ly) / l2, 0, 1);
-          if (t > 0.1 && t < 0.94 && Math.hypot(ballX + lx * t - o.x, ballY + ly * t - o.y) < 26) {
-            laneBlocked = true;
+          if (t > 0.1 && t < 0.94) {
+            const bx = ballX + lx * t - o.x, by = ballY + ly * t - o.y;
+            if (bx * bx + by * by < 676) laneBlocked = true;
           }
         }
       }
-
-      const dGoal = Math.hypot(goalX - px, goalY - py);
+      const minOpp = Math.sqrt(minOppSq);
+      const gx = goalX - px, gy = goalY - py;
+      const dGoal = Math.sqrt(gx * gx + gy * gy);
       const halfSpaceBonus = (Math.abs(py - goalY) > halfSpan * 0.18 && Math.abs(py - goalY) < halfSpan * 0.62) ? 0.35 : 0;
       const behindLineBonus = hasOffLine && ((inside > 0 && px >= input.oppLineX - 24) || (inside < 0 && px <= input.oppLineX + 24)) ? 0.32 : 0;
       const stretchFromBall = Math.abs(py - ballY) > 48 ? 0.25 : -0.15;
       const rolePush = input.role === 'fw' ? 0.25 : 0.08;
-      const travelCost = Math.hypot(px - input.x, py - input.y) * 0.0022;
+      const tx = px - input.x, ty = py - input.y;
+      const travelCost = Math.sqrt(tx * tx + ty * ty) * 0.0022;
       const score =
         clamp(minOpp / 110, 0, 1.2) * 0.85 +
         halfSpaceBonus +

@@ -17,6 +17,9 @@ import { createCareerModule } from './modules/career';
 import { createUtModule } from './modules/ut';
 import { createNetModule, type NetRuntimeHooks } from './modules/net';
 import { createModesModule } from './modules/modes';
+import { createReplayModule } from './modules/replay';
+import * as i18nDictMod from './modules/i18n-dict';
+import { createCowballAssetAudio } from './modules/audio-assets';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -59,6 +62,8 @@ const modesMod = createModesModule(
   () => coreApi,
   (coins, reason) => utMod.addRewardCoins(coins, reason),
 );
+const replayMod = createReplayModule();
+const audioAssetsMod = createCowballAssetAudio(() => coreApi?.getSettings() ?? {});
 
 const allActions: Record<string, (d?: Record<string, unknown>) => unknown> = {
   ...careerMod.actions,
@@ -93,11 +98,15 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   ut: utMod as unknown as Record<string, unknown>,
   net: netMod as unknown as Record<string, unknown>,
   modes: modesMod as unknown as Record<string, unknown>,
+  replay: replayMod as unknown as Record<string, unknown>,
+  i18nDict: i18nDictMod as unknown as Record<string, unknown>,
+  audioAssets: audioAssetsMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;
     registry.core = api;
     utMod.ensureUt();
+    audioAssetsMod.preloadCoreSfx();
     if (!utIntervalId) {
       utIntervalId = window.setInterval(() => {
         if (!document.hidden) utMod.tickBackground();

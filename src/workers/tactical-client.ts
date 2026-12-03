@@ -15,9 +15,14 @@ export interface TacticalWorkerClientOptions {
  */
 export class TacticalWorkerClient {
   isWorkerActive = false;
+  droppedStale = 0;
+  timeouts = 0;
   private worker: Worker | null = null;
   private inflight = false;
+  private inflightSince = 0;
+  private readonly timeoutMs = 450;
   private seq = 0;
+  private lastAppliedSeq = 0;
   private lastTickAt = 0;
   private adviceByIdx = new Map<number, CowTacticalAdvice>();
   private lastBallPred: BallPredictionResult | null = null;
@@ -31,18 +36,11 @@ export class TacticalWorkerClient {
         type: 'module',
       });
       w.onmessage = (ev: MessageEvent<TacticalFrameResponse>) => {
-        this.inflight = false;
-        const data = ev.data;
-        if (!data) return;
-        this.lastBallPred = data.ballPred;
-        this.adviceByIdx.clear();
-        for (let i = 0; i < data.advice.length; i++) {
-          const item = data.advice[i];
-          this.adviceByIdx.set(item.idx, item);
-        }
+        this.applyResponse(ev.data);
       };
       w.onerror = () => {
         this.inflight = false;
+        this.inflightSince = 0;
         this.isWorkerActive = false;
       };
       this.worker = w;
@@ -53,17 +51,49 @@ export class TacticalWorkerClient {
     }
   }
 
+  /** Applies a worker response while discarding stale out-of-order packets. */
+  applyResponse(data: TacticalFrameResponse | null | undefined): boolean {
+    this.inflight = false;
+    this.inflightSince = 0;
+    if (!data) return false;
+    if (typeof data.seq === 'number' && data.seq < this.lastAppliedSeq) {
+      this.droppedStale++;
+      return false;
+    }
+    if (typeof data.seq === 'number') {
+      this.lastAppliedSeq = data.seq;
+    }
+    this.lastBallPred = data.ballPred;
+    this.adviceByIdx.clear();
+    for (let i = 0; i < data.advice.length; i++) {
+      const item = data.advice[i];
+      this.adviceByIdx.set(item.idx, item);
+    }
+    return true;
+  }
+
   evaluateFrame(req: Omit<TacticalFrameRequest, 'seq'>): void {
-    if (!this.isWorkerActive || !this.worker || this.inflight) return;
+    if (!this.isWorkerActive || !this.worker) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this.inflight) {
+      if (this.inflightSince > 0 && now - this.inflightSince > this.timeoutMs) {
+        this.inflight = false;
+        this.inflightSince = 0;
+        this.timeouts++;
+      } else {
+        return;
+      }
+    }
     if (now - this.lastTickAt < 32) return; // ~30Hz async tactical updates without saturating message channel
     this.lastTickAt = now;
     this.inflight = true;
+    this.inflightSince = now;
     this.seq++;
     try {
       this.worker.postMessage({ ...req, seq: this.seq } as TacticalFrameRequest);
     } catch {
       this.inflight = false;
+      this.inflightSince = 0;
     }
   }
 
@@ -79,6 +109,8 @@ export class TacticalWorkerClient {
     this.adviceByIdx.clear();
     this.lastBallPred = null;
     this.inflight = false;
+    this.inflightSince = 0;
+    this.lastAppliedSeq = this.seq;
   }
 
   dispose(): void {
@@ -89,6 +121,7 @@ export class TacticalWorkerClient {
     this.adviceByIdx.clear();
     this.lastBallPred = null;
     this.inflight = false;
+    this.inflightSince = 0;
     this.isWorkerActive = false;
   }
 }

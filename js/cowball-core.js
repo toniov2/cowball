@@ -22,7 +22,9 @@ const _fxRandV72 = () => {
 };
 const rnd = (a, b) => a + _simNext() * (b - a);
 const pick = a => a[Math.floor(_simNext() * a.length)];
-const norm = (x, y) => { const m = Math.hypot(x, y) || 1; return [x / m, y / m]; };
+const norm = (x, y) => { const m = Math.sqrt(x * x + y * y) || 1; return [x / m, y / m]; };
+const _normTmp0V74 = [0, 0], _normTmp1V74 = [0, 0], _wallDirTmpV74 = [0, 0], _dribDirTmpV74 = [0, 0], _freeSpotTmpV74 = [0, 0];
+const normOut = (x, y, out) => { const m = Math.sqrt(x * x + y * y) || 1; out[0] = x / m; out[1] = y / m; return out; };
 let rngStateV50 = 0x434f5742 >>> 0;
 const rngV50 = () => {
   const r = window.CowballModules && window.CowballModules.rng && window.CowballModules.rng.sim;
@@ -171,7 +173,7 @@ const DEF = {
   netNick: '',
   accessProfile: 'standard', coatVariety: true, activeFormTemplate: 0, useCustomForm: false, localRecords: [], controlsLayoutV46: null, lang: 'ru', fourShadows: null, shadowRate: 0,
   minimapV21: true, oneButtonV21: false, localTouchV21: false, commentaryVoiceV21: false, achievementsV21: [],
-  playerProfileV21: { coat:'#d8dce2', scarf:'#b8ff3d', scarfOn:true, horns:false, number:10, surname:'TONIO', celebration:0 },
+  playerProfileV21: { coat:'#d8dce2', customCoat:false, scarf:'#b8ff3d', scarfOn:true, horns:false, number:10, surname:'TONIO', celebration:0 },
   kitTemplates: [
     { name: 'Синяя классика', c1: '#3a86ff', c2: '#ffffff', pat: 0 },
     { name: 'Оранжевый шторм', c1: '#ff7a1a', c2: '#ffffff', pat: 2 },
@@ -190,6 +192,7 @@ const _perfTelCapV62 = 72, _perfTelemetryRingV62 = Array.from({ length: _perfTel
 let _perfTelHeadV62 = 0, _perfTelCountV62 = 0, _perfTelemetrySinkV62 = null;
 function registerStadiumSectorV62(id, mesh, minX, minY, minZ, maxX, maxY, maxZ, lodTier, canOcclude, nx, nz) {
   if (!mesh) return;
+  let lodDetails = null;
   if (mesh.traverse) {
     mesh.traverse(ch => {
       if (ch.isMesh && !ch.isInstancedMesh && ch.geometry) {
@@ -197,9 +200,13 @@ function registerStadiumSectorV62(id, mesh, minX, minY, minZ, maxX, maxY, maxZ, 
         if (!ch.geometry.boundingSphere) ch.geometry.computeBoundingSphere();
         ch.frustumCulled = true;
       }
+      if (ch.userData && ch.userData.cbLodMax !== undefined) {
+        if (!lodDetails) lodDetails = [];
+        lodDetails.push(ch);
+      }
     });
   }
-  _stadiumSectorsV62.push({ id, mesh, minX, minY, minZ, maxX, maxY, maxZ, lodTier: lodTier || 0, canOcclude: canOcclude !== false, nx: nx || 0, nz: nz || 0 });
+  _stadiumSectorsV62.push({ id, mesh, minX, minY, minZ, maxX, maxY, maxZ, lodTier: lodTier || 0, canOcclude: canOcclude !== false, nx: nx || 0, nz: nz || 0, lodDetails, _lastLodV74: -1 });
 }
 function syncStadiumSectorIndexV62() {
   const eng = window.CowballEngine;
@@ -278,6 +285,7 @@ if (window.CowballModules && window.CowballModules.settings && typeof window.Cow
   window.CowballModules.settings.sanitizeSettings(settings, DEF);
 }
 settings.playerProfileV21=Object.assign({},DEF.playerProfileV21,settings.playerProfileV21&&typeof settings.playerProfileV21==='object'?settings.playerProfileV21:{});
+settings.playerProfileV21.customCoat=!!settings.playerProfileV21.customCoat;
 if(!/^#[0-9a-f]{6}$/i.test(settings.playerProfileV21.coat))settings.playerProfileV21.coat=DEF.playerProfileV21.coat;
 if(!/^#[0-9a-f]{6}$/i.test(settings.playerProfileV21.scarf))settings.playerProfileV21.scarf=DEF.playerProfileV21.scarf;
 settings.playerProfileV21.number=clamp(+settings.playerProfileV21.number||10,1,99);settings.playerProfileV21.surname=String(settings.playerProfileV21.surname||'TONIO').slice(0,12);settings.playerProfileV21.celebration=clamp(+settings.playerProfileV21.celebration||0,0,7);
@@ -1016,7 +1024,8 @@ function applyPitchShadowBoundsV61(focusX, focusZ, force) {
   const isForce = !!force || focusX === undefined;
   const fx = Number.isFinite(focusX) ? clamp(focusX, -15 * s, 15 * s) : _shadowFocusXV73;
   const fz = Number.isFinite(focusZ) ? clamp(focusZ, -8.5 * s, 8.5 * s) : _shadowFocusZV73;
-  if (!isForce && Math.hypot(fx - _shadowFocusXV73, fz - _shadowFocusZV73) < 0.35) return false;
+  const sdx = fx - _shadowFocusXV73, sdz = fz - _shadowFocusZV73;
+  if (!isForce && sdx * sdx + sdz * sdz < 0.1225) return false;
   _shadowFocusXV73 = fx; _shadowFocusZV73 = fz;
   const isWide = state === 'menu' || state === 'outro' || state === 'ready';
   const b = computePitchShadowBoundsV61(s, isWide ? 18.2 : 14.0, isWide ? 11.0 : 9.2);
@@ -1105,21 +1114,26 @@ function mergeParts(parts) {
     geos[pi] = g;
     totalFloats += g.attributes.position.array.length;
   }
-  const pos = new Float32Array(totalFloats), nor = new Float32Array(totalFloats), col = new Float32Array(totalFloats);
-  let off = 0;
+  const pos = new Float32Array(totalFloats), nor = new Float32Array(totalFloats), col = new Float32Array(totalFloats), uv = new Float32Array((totalFloats / 3) * 2);
+  let off = 0, uvOff = 0;
   for (let pi = 0; pi < parts.length; pi++) {
     const g = geos[pi], pa = g.attributes.position.array, na = g.attributes.normal.array, len = pa.length;
     pos.set(pa, off);
     nor.set(na, off);
     c.setHex(parts[pi].color);
     const cr = c.r, cg = c.g, cb = c.b;
-    for (let i = off, end = off + len; i < end; i += 3) { col[i] = cr; col[i + 1] = cg; col[i + 2] = cb; }
+    for (let i = off, j = 0, end = off + len; i < end; i += 3, j += 3) {
+      col[i] = cr; col[i + 1] = cg; col[i + 2] = cb;
+      uv[uvOff++] = pa[j] * 0.85 + pa[j + 2] * 0.65;
+      uv[uvOff++] = pa[j + 1] * 0.85 + pa[j + 2] * 0.35;
+    }
     off += len;
     g.dispose();
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return out;
 }
@@ -1353,6 +1367,7 @@ const _fallbackEquirectTexV73 = (() => {
   t.needsUpdate = true;
   return t;
 })();
+let _pmremGenV73 = null;
 function getStadiumEnvPackV73(tod, weather) {
   if (__cbIsSoftwareGl || !renderer || !THREE.PMREMGenerator) return null;
   const tKey = tod || 'day';
@@ -1360,8 +1375,11 @@ function getStadiumEnvPackV73(tod, weather) {
   const cacheKey = tKey + '_' + wKey;
   if (_pmremCacheV60[cacheKey]) return _pmremCacheV60[cacheKey];
   try {
-    const gen = new THREE.PMREMGenerator(renderer);
-    gen.compileEquirectangularShader();
+    if (!_pmremGenV73) {
+      _pmremGenV73 = new THREE.PMREMGenerator(renderer);
+      _pmremGenV73.compileEquirectangularShader();
+    }
+    const gen = _pmremGenV73;
     const w = 512, h = 256;
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const g = cv.getContext('2d'), Sk = SKY[tKey] || SKY.day, gr = g.createLinearGradient(0, 0, 0, h);
@@ -1463,7 +1481,6 @@ function getStadiumEnvPackV73(tod, weather) {
     eq.needsUpdate = true;
 
     const rt = gen.fromEquirectangular(eq);
-    gen.dispose();
     const pack = { rt, pmrem: rt.texture, equirect: eq };
     _pmremCacheV60[cacheKey] = pack;
     return pack;
@@ -1922,15 +1939,14 @@ const grassMap = (() => {
           'float bQ64 = max(0.0, 1.0 - bD2V64 * 1.25);\n' +
           'float ballContactV64 = bQ64 * bQ64 * (1.0 - smoothstep(0.12, 1.9, uBallPos.y));\n' +
           'float actorContact68 = 0.0;\n' +
-          'for (int ai = 0; ai < 8; ai++) {\n' +
+          'for (int ai = 0; ai < 16; ai++) {\n' +
           '  vec4 ap = uActorPos[ai];\n' +
-          '  if (ap.w > 0.05) {\n' +
-          '    vec2 ad = vWorldPosV61.xz - ap.xz;\n' +
-          '    float ad2 = dot(ad, ad);\n' +
-          '    if (ad2 < 0.72) {\n' +
-          '      float aq = 1.0 - ad2 * 1.3888;\n' +
-          '      actorContact68 = max(actorContact68, aq * aq * (1.0 - smoothstep(0.18, 1.35, ap.y)) * 0.36);\n' +
-          '    }\n' +
+          '  if (ap.w <= 0.05) break;\n' +
+          '  vec2 ad = vWorldPosV61.xz - ap.xz;\n' +
+          '  float ad2 = dot(ad, ad);\n' +
+          '  if (ad2 < 0.72) {\n' +
+          '    float aq = 1.0 - ad2 * 1.3888;\n' +
+          '    actorContact68 = max(actorContact68, aq * aq * (1.0 - smoothstep(0.18, 1.35, ap.y)) * 0.36);\n' +
           '  }\n' +
           '}\n' +
           'float contactAo73 = max(ballContactV64 * 0.38, actorContact68);\n' +
@@ -2605,7 +2621,7 @@ const lampHalos = [], lampBeams = [];
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.38, 16, 10), poleM); pole.position.set(x, 8, z); scene.add(pole); freezeStatic(pole);
   const headGrp = new THREE.Group(); headGrp.position.set(x, 16.4, z); headGrp.lookAt(0, 8, 0);
   const housing = box(4.5, 2.45, 0.42, poleM); housing.position.z = -0.14; headGrp.add(housing);
-  const visor = box(4.56, 0.14, 0.72, poleM); visor.position.set(0, 1.24, 0.14); headGrp.add(visor);
+  const visor = box(4.56, 0.14, 0.72, poleM); visor.position.set(0, 1.24, 0.14); visor.userData.cbLodMax = 0; headGrp.add(visor);
   const lamp = box(4.1, 2.05, 0.16, lampM); lamp.position.z = 0.08; headGrp.add(lamp);
   scene.add(headGrp); freezeStatic(headGrp);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xfff2d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -2752,14 +2768,14 @@ function buildStand(root, cx, cz, rotY, len, steps, roof) {
   const back = box(len, 0.7 * steps + 2.5, 0.3, standM); back.position.set(0, (0.7 * steps + 2.5) / 2, -steps * 1.25 - 0.2); gp.add(back); own.push(back.geometry);
   if (roof) {   // навес над главной трибуной: плита, светящийся край и колонны
     const top = 0.7 * steps + 4.4, rf = new THREE.Mesh(RBX(len, 0.22, 7, 0.07), roofM); rf.position.set(0, top, -2.9); rf.rotation.x = 0.1; gp.add(rf); own.push(rf.geometry);
-    const led = box(len, 0.1, 0.1, ledM); led.position.set(0, top - 0.32, 0.55); gp.add(led); own.push(led.geometry);
-    for (let x = -len / 2 + 3; x < len / 2; x += 14) { const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, top + 0.3, 8), roofM); cl.position.set(x, (top + 0.3) / 2, -steps * 1.25 - 0.1); gp.add(cl); own.push(cl.geometry); }
+    const led = box(len, 0.1, 0.1, ledM); led.position.set(0, top - 0.32, 0.55); led.userData.cbLodMax = 1; gp.add(led); own.push(led.geometry);
+    for (let x = -len / 2 + 3; x < len / 2; x += 14) { const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, top + 0.3, 8), roofM); cl.position.set(x, (top + 0.3) / 2, -steps * 1.25 - 0.1); cl.userData.cbLodMax = 1; gp.add(cl); own.push(cl.geometry); }
     // v28: ферма под навесом — два пояса и диагонали одним InstancedMesh (1 draw call на трибуну)
-    const chG = box(len, 0.1, 0.1, roofM); [top - 0.15, top - 0.85].forEach(y => { const ch = new THREE.Mesh(chG.geometry, roofM); ch.position.set(0, y, -2.9); gp.add(ch); });
+    const chG = box(len, 0.1, 0.1, roofM); [top - 0.15, top - 0.85].forEach(y => { const ch = new THREE.Mesh(chG.geometry, roofM); ch.position.set(0, y, -2.9); ch.userData.cbLodMax = 1; gp.add(ch); });
     own.push(chG.geometry);
     const span = 3.5, nD = Math.max(1, Math.floor(len / span)), dG = new THREE.BoxGeometry(0.08, Math.hypot(span, 0.7), 0.08), tr = new THREE.InstancedMesh(dG, roofM, nD), to = new THREE.Object3D(), ang = Math.atan2(span, 0.7);
     for (let i = 0; i < nD; i++) { to.position.set(-len / 2 + span * (i + 0.5), top - 0.5, -2.9); to.rotation.set(0, 0, (i % 2 ? 1 : -1) * ang); to.updateMatrix(); tr.setMatrixAt(i, to.matrix); }
-    tr.instanceMatrix.needsUpdate = true; tr.frustumCulled = false; gp.add(tr); own.push(dG);
+    tr.instanceMatrix.needsUpdate = true; tr.frustumCulled = false; tr.userData.cbLodMax = 0; gp.add(tr); own.push(dG);
   }
   const standBox = new THREE.Box3().setFromObject(gp);
   if (!standBox.isEmpty()) {
@@ -3073,9 +3089,10 @@ function cbApplyActorPbrRimShaderV64(mat, kind) {
   return mat;
 }
 const matCow = cbApplyActorPbrRimShaderV64(MPBR(0xffffff, {
-  vertexColors: true, roughness: 0.74, metalness: 0.04, envMapIntensity: 0.48,
+  vertexColors: true, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.48,
   normalMap: cbActorMapsV68 ? cbActorMapsV68.furNormal : null,
-  normalScale: new THREE.Vector2(0.42, 0.42)
+  normalScale: new THREE.Vector2(0.54, 0.54),
+  roughnessMap: cbActorMapsV68 ? cbActorMapsV68.furRough : null
 }), 'cow');
 cbLoadTex('kit-weave.png', { rx: 2, ry: 2, aniso: 4 }, tx => { matCow.map = tx; matCow.needsUpdate = true; });
 const matGlass = __cbIsSoftwareGl ? new THREE.MeshLambertMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.28 }) : new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.18, envMapIntensity: 1.05 });
@@ -3122,78 +3139,122 @@ function getCowTorsoMaterialsV54(opts) {
     return cbApplyActorPbrRimShaderV64(MPBR(0xffffff, {
       map: tx,
       normalMap: useWeaveBump && cbActorMapsV68 ? cbActorMapsV68.kitNormal : null,
-      normalScale: new THREE.Vector2(0.58, 0.58),
+      normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: useWeaveBump && cbActorMapsV68 ? cbActorMapsV68.kitRough : null,
       bumpMap: (!cbActorMapsV68 && useWeaveBump) ? furWeaveBumpTexV60 : null,
       bumpScale: useWeaveBump ? 0.014 : 0,
-      roughness: 0.74,
+      roughness: 0.78,
       metalness: 0.04,
-      envMapIntensity: 0.52
+      envMapIntensity: 0.56
     }), 'cow_kit');
   };
   const drawSpots = (ctx, w, h, seedShift, xMin, xMax) => {
-    ctx.fillStyle = darkCol;
     const spots = [
       [0.14, 0.28, 0.13, 0.18], [0.22, 0.72, 0.11, 0.15],
-      [0.88, 0.34, 0.10, 0.14], [0.09, 0.62, 0.09, 0.12]
+      [0.88, 0.34, 0.10, 0.14], [0.09, 0.62, 0.09, 0.12],
+      [0.17, 0.48, 0.07, 0.10], [0.84, 0.71, 0.08, 0.11]
     ];
     spots.forEach((sp, si) => {
       const sx = ((sp[0] + seedShift * 0.07 + si * 0.03) % 1) * w;
       if (sx < xMin * w || sx > xMax * w) return;
-      ctx.beginPath();
-      ctx.ellipse(sx, sp[1] * h, sp[2] * w, sp[3] * h, (si % 2 ? 0.35 : -0.35), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(sx, sp[1] * h);
+      ctx.rotate(si % 2 ? 0.35 : -0.35);
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = darkCol;
+      ctx.beginPath(); ctx.ellipse(0, 0, sp[2] * w * 1.12, sp[3] * h * 1.12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, sp[2] * w, sp[3] * h, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     });
+  };
+  const drawCrestBadge = (ctx, cx, cy, sz) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.moveTo(0, -sz * 0.55);
+    ctx.lineTo(sz * 0.48, -sz * 0.38);
+    ctx.lineTo(sz * 0.42, sz * 0.20);
+    ctx.lineTo(0, sz * 0.58);
+    ctx.lineTo(-sz * 0.42, sz * 0.20);
+    ctx.lineTo(-sz * 0.48, -sz * 0.38);
+    ctx.closePath();
+    ctx.fillStyle = secCol; ctx.fill();
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1.5, sz * 0.10); ctx.stroke();
+    ctx.fillStyle = kitCol;
+    ctx.beginPath(); ctx.arc(0, -sz * 0.02, sz * 0.20, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   };
   const paintKitBand = (ctx, x0, x1, w, h, horizontalAxis) => {
     const bw = x1 - x0;
     ctx.fillStyle = kitCol;
     if (horizontalAxis) ctx.fillRect(x0, 0, bw, h);
     else ctx.fillRect(0, x0, w, bw);
-    if (gk) return;
     ctx.save();
     if (horizontalAxis) ctx.beginPath(), ctx.rect(x0, 0, bw, h), ctx.clip();
     else ctx.beginPath(), ctx.rect(0, x0, w, bw), ctx.clip();
-    ctx.fillStyle = secCol;
-    if (pat === 1) { // horizontal rings across torso length
-      ctx.fillRect(x0 + bw * 0.24, 0, bw * 0.16, h);
-      ctx.fillRect(x0 + bw * 0.60, 0, bw * 0.16, h);
-    } else if (pat === 2) { // longitudinal stripes along body
-      for (let k = 0; k < 3; k++) ctx.fillRect(x0, h * (0.14 + k * 0.30), bw, h * 0.12);
-    } else if (pat === 3) { // left/right halves
-      ctx.fillRect(x0, h * 0.5, bw, h * 0.5);
-    } else if (pat === 4) { // diagonal sash
-      ctx.beginPath(); ctx.moveTo(x0, h * 0.15); ctx.lineTo(x1, h * 0.65); ctx.lineTo(x1, h * 0.88); ctx.lineTo(x0, h * 0.38); ctx.closePath(); ctx.fill();
-    } else if (pat === 5) { // split opposite flank
-      ctx.fillRect(x0, 0, bw, h * 0.5);
-    }
-    if (feat === 'ladybug') {
-      ctx.fillStyle = '#14161d';
-      [[0.26, 0.24], [0.46, 0.72], [0.68, 0.28], [0.76, 0.74]].forEach(pt => {
-        ctx.beginPath(); ctx.arc(x0 + bw * pt[0], h * pt[1], Math.min(bw, h) * 0.085, 0, Math.PI * 2); ctx.fill();
-      });
-    } else if (feat === 'scarab') {
+    // Subtle anatomical fabric shading gradient across ribs/shoulders
+    const grad = ctx.createLinearGradient(x0, 0, x0, h);
+    grad.addColorStop(0, 'rgba(0,0,0,0.14)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.16)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, bw, h);
+    if (!gk) {
       ctx.fillStyle = secCol;
-      ctx.save(); ctx.translate(x0 + bw * 0.5, h * 0.5);
-      ctx.beginPath(); ctx.ellipse(0, 0, bw * 0.18, h * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillRect(-bw * 0.28, -h * 0.03, bw * 0.56, h * 0.06);
-      ctx.restore();
-    } else if (feat === 'phone') {
-      ctx.fillStyle = '#0d1322';
-      const pw = bw * 0.44, ph = h * 0.42;
-      ctx.fillRect(x0 + (bw - pw) / 2, (h - ph) / 2, pw, ph);
-      ctx.strokeStyle = secCol; ctx.lineWidth = 3;
-      ctx.strokeRect(x0 + (bw - pw) / 2, (h - ph) / 2, pw, ph);
-      const ic = ['#ff4d6d', '#b8ff3d', '#ffd23f', '#5cc8ff'];
-      for (let q = 0; q < 4; q++) {
-        ctx.fillStyle = ic[q];
-        ctx.fillRect(x0 + bw * (q % 2 ? 0.52 : 0.36), h * (q < 2 ? 0.36 : 0.54), bw * 0.11, h * 0.11);
+      if (pat === 1) { // horizontal rings across torso length
+        ctx.fillRect(x0 + bw * 0.24, 0, bw * 0.16, h);
+        ctx.fillRect(x0 + bw * 0.60, 0, bw * 0.16, h);
+      } else if (pat === 2) { // longitudinal stripes along body
+        for (let k = 0; k < 3; k++) ctx.fillRect(x0, h * (0.14 + k * 0.30), bw, h * 0.12);
+      } else if (pat === 3) { // left/right halves
+        ctx.fillRect(x0, h * 0.5, bw, h * 0.5);
+      } else if (pat === 4) { // diagonal sash
+        ctx.beginPath(); ctx.moveTo(x0, h * 0.15); ctx.lineTo(x1, h * 0.65); ctx.lineTo(x1, h * 0.88); ctx.lineTo(x0, h * 0.38); ctx.closePath(); ctx.fill();
+      } else if (pat === 5) { // split opposite flank
+        ctx.fillRect(x0, 0, bw, h * 0.5);
+      }
+      if (feat === 'ladybug') {
+        ctx.fillStyle = '#14161d';
+        [[0.26, 0.24], [0.46, 0.72], [0.68, 0.28], [0.76, 0.74]].forEach(pt => {
+          ctx.beginPath(); ctx.arc(x0 + bw * pt[0], h * pt[1], Math.min(bw, h) * 0.085, 0, Math.PI * 2); ctx.fill();
+        });
+      } else if (feat === 'scarab') {
+        ctx.fillStyle = secCol;
+        ctx.save(); ctx.translate(x0 + bw * 0.5, h * 0.5);
+        ctx.beginPath(); ctx.ellipse(0, 0, bw * 0.18, h * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(-bw * 0.28, -h * 0.03, bw * 0.56, h * 0.06);
+        ctx.restore();
+      } else if (feat === 'phone') {
+        ctx.fillStyle = '#0d1322';
+        const pw = bw * 0.44, ph = h * 0.42;
+        ctx.fillRect(x0 + (bw - pw) / 2, (h - ph) / 2, pw, ph);
+        ctx.strokeStyle = secCol; ctx.lineWidth = 3;
+        ctx.strokeRect(x0 + (bw - pw) / 2, (h - ph) / 2, pw, ph);
+        const ic = ['#ff4d6d', '#b8ff3d', '#ffd23f', '#5cc8ff'];
+        for (let q = 0; q < 4; q++) {
+          ctx.fillStyle = ic[q];
+          ctx.fillRect(x0 + bw * (q % 2 ? 0.52 : 0.36), h * (q < 2 ? 0.36 : 0.54), bw * 0.11, h * 0.11);
+        }
       }
     }
-    // Subtle jersey collar & rear hem piping
+    // Breathable micro-perforated mesh side strip & stitched raglan seam piping
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let px = x0 + 6; px < x1 - 4; px += 9) {
+      ctx.fillRect(px, h * 0.06, 3, 3);
+      ctx.fillRect(px, h * 0.91, 3, 3);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x1 - bw * 0.11, 0); ctx.lineTo(x1 - bw * 0.11, h); ctx.stroke();
+    ctx.setLineDash([]);
+    // Double-layered athletic collar & rear hem piping
     ctx.fillStyle = secCol;
-    ctx.fillRect(x1 - bw * 0.07, 0, bw * 0.07, h);
-    ctx.fillRect(x0, 0, bw * 0.035, h);
+    ctx.fillRect(x1 - bw * 0.075, 0, bw * 0.075, h);
+    ctx.fillRect(x0, 0, bw * 0.04, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(x1 - bw * 0.085, 0, Math.max(1.5, bw * 0.012), h);
     if (scarfOn && scarf) {
       ctx.fillStyle = scarf;
       ctx.fillRect(x1 - bw * 0.06, 0, bw * 0.16, h);
@@ -3203,11 +3264,19 @@ function getCowTorsoMaterialsV54(opts) {
 
   const seed = (teamIdHash(opts.teamId || '') % 7) * 0.1;
   // +X chest
-  const mFront = mkTex(128, 128, (ctx, w, h) => {
+  const mFront = mkTex(256, 256, (ctx, w, h) => {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed + 0.2, 0, 1);
     ctx.fillStyle = kitCol; ctx.fillRect(0, h * 0.42, w, h * 0.58);
-    ctx.fillStyle = secCol; ctx.fillRect(0, h * 0.38, w, h * 0.09);
+    // Athletic V-neck rib collar & contrast piping
+    ctx.fillStyle = secCol;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.36); ctx.lineTo(w * 0.5, h * 0.54); ctx.lineTo(w, h * 0.36);
+    ctx.lineTo(w, h * 0.46); ctx.lineTo(w * 0.5, h * 0.64); ctx.lineTo(0, h * 0.46);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, h * 0.46); ctx.lineTo(w * 0.5, h * 0.64); ctx.lineTo(w, h * 0.46); ctx.stroke();
+    drawCrestBadge(ctx, w * 0.72, h * 0.68, w * 0.16);
     if (scarfOn && scarf) { ctx.fillStyle = scarf; ctx.fillRect(0, h * 0.22, w, h * 0.18); }
   });
   // -X rump
@@ -3215,26 +3284,26 @@ function getCowTorsoMaterialsV54(opts) {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed + 0.5, 0, 1);
     ctx.fillStyle = kitCol; ctx.fillRect(0, h * 0.35, w, h * 0.26);
+    ctx.fillStyle = secCol; ctx.fillRect(0, h * 0.58, w, h * 0.05);
   });
-  // +Y spine/top: main back jersey, crisp surname + number, optional phone/ladybug/scarab graphic
+  // +Y spine/top: main back jersey, breathable spine strip, crisp surname + number
   const mTop = mkTex(512, 256, (ctx, w, h) => {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed, 0, 0.31);
     drawSpots(ctx, w, h, seed + 0.4, 0.78, 1);
     paintKitBand(ctx, w * 0.26, w * 0.80, w, h, true);
     if (scarfOn && scarf) { ctx.fillStyle = scarf; ctx.fillRect(w * 0.77, 0, w * 0.09, h); }
-    // Player surname & number oriented upright across the shoulders/back (+X = head, -X = tail)
     ctx.save();
     ctx.translate(w * 0.52, h * 0.5);
     ctx.rotate(Math.PI / 2);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (pname) {
       ctx.font = '800 22px Arial, sans-serif';
-      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.78)'; ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.82)'; ctx.fillStyle = '#ffffff';
       ctx.strokeText(pname, 0, -56, 200); ctx.fillText(pname, 0, -56, 200);
     }
-    ctx.font = '900 72px Arial, sans-serif';
-    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,.84)'; ctx.fillStyle = '#ffffff';
+    ctx.font = '900 74px Arial, sans-serif';
+    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(0,0,0,.86)'; ctx.fillStyle = '#ffffff';
     ctx.strokeText(num, 0, 8); ctx.fillText(num, 0, 8);
     ctx.restore();
   });
@@ -3243,17 +3312,21 @@ function getCowTorsoMaterialsV54(opts) {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed + 0.1, 0, 1);
     ctx.fillStyle = kitCol; ctx.fillRect(w * 0.28, 0, w * 0.50, h);
+    ctx.fillStyle = secCol; ctx.fillRect(w * 0.28, 0, w * 0.04, h);
   });
   // +Z right flank (u goes -X -> +X)
   const mRight = mkTex(256, 128, (ctx, w, h) => {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed + 0.3, 0, 0.32);
     paintKitBand(ctx, w * 0.26, w * 0.80, w, h, true);
+    drawCrestBadge(ctx, w * 0.70, h * 0.28, h * 0.22);
     if (scarfOn && scarf) { ctx.fillStyle = scarf; ctx.fillRect(w * 0.77, 0, w * 0.09, h); }
     if (cap) {
-      ctx.fillStyle = '#ffd23f'; ctx.fillRect(w * 0.58, h * 0.32, w * 0.14, h * 0.22);
-      ctx.fillStyle = '#161b26'; ctx.font = '900 16px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('C', w * 0.65, h * 0.43);
+      ctx.fillStyle = '#141824'; ctx.fillRect(w * 0.57, h * 0.29, w * 0.15, h * 0.26);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(w * 0.58, h * 0.31, w * 0.13, h * 0.22);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(w * 0.58, h * 0.33, w * 0.13, h * 0.035);
+      ctx.fillStyle = '#161b26'; ctx.font = '900 15px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('C', w * 0.645, h * 0.43);
     }
   });
   // -Z left flank (u goes +X -> -X)
@@ -3261,11 +3334,14 @@ function getCowTorsoMaterialsV54(opts) {
     ctx.fillStyle = furCol; ctx.fillRect(0, 0, w, h);
     drawSpots(ctx, w, h, seed + 0.6, 0.68, 1);
     paintKitBand(ctx, w * 0.20, w * 0.74, w, h, true);
+    drawCrestBadge(ctx, w * 0.30, h * 0.28, h * 0.22);
     if (scarfOn && scarf) { ctx.fillStyle = scarf; ctx.fillRect(w * 0.14, 0, w * 0.09, h); }
     if (cap) {
-      ctx.fillStyle = '#ffd23f'; ctx.fillRect(w * 0.28, h * 0.32, w * 0.14, h * 0.22);
-      ctx.fillStyle = '#161b26'; ctx.font = '900 16px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('C', w * 0.35, h * 0.43);
+      ctx.fillStyle = '#141824'; ctx.fillRect(w * 0.27, h * 0.29, w * 0.15, h * 0.26);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(w * 0.28, h * 0.31, w * 0.13, h * 0.22);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(w * 0.28, h * 0.33, w * 0.13, h * 0.035);
+      ctx.fillStyle = '#161b26'; ctx.font = '900 15px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('C', w * 0.345, h * 0.43);
     }
   });
 
@@ -3287,47 +3363,61 @@ function getCowHeadMaterialsV55(teamId, fur, dark) {
   if (hit) return hit;
   const furCol = hex(fur), darkCol = hex(dark), aniso = __cbIsSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const useWeaveBump = !__cbIsSoftwareGl && gfxLevel() !== 'low';
+  const sz = __cbIsSoftwareGl ? 128 : 256;
   const mkFace = (draw) => {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const cv = document.createElement('canvas'); cv.width = cv.height = sz;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = furCol; ctx.fillRect(0, 0, 128, 128);
-    draw(ctx);
+    ctx.fillStyle = furCol; ctx.fillRect(0, 0, sz, sz);
+    draw(ctx, sz / 128);
     const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.anisotropy = aniso; tx.needsUpdate = true;
     return cbApplyActorPbrRimShaderV64(MPBR(0xffffff, {
       map: tx,
       normalMap: useWeaveBump && cbActorMapsV68 ? cbActorMapsV68.furNormal : null,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.52, 0.52),
+      roughnessMap: useWeaveBump && cbActorMapsV68 ? cbActorMapsV68.furRough : null,
       bumpMap: (!cbActorMapsV68 && useWeaveBump) ? furWeaveBumpTexV60 : null,
       bumpScale: useWeaveBump ? 0.01 : 0,
-      roughness: 0.78,
+      roughness: 0.80,
       metalness: 0.02,
-      envMapIntensity: 0.42
+      envMapIntensity: 0.44
     }), 'cow_sss');
+  };
+  const drawSpotSoft = (c, sc, x, y, rx, ry, rot) => {
+    c.save(); c.translate(x * sc, y * sc); c.rotate(rot);
+    c.globalAlpha = 0.24; c.fillStyle = darkCol;
+    c.beginPath(); c.ellipse(0, 0, rx * 1.15 * sc, ry * 1.15 * sc, 0, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 1;
+    c.beginPath(); c.ellipse(0, 0, rx * sc, ry * sc, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
   };
   const seed = teamIdHash(String(teamId || '')) % 5;
   const mats = [
-    mkFace(c => { // +X front brow/cheekbone
-      c.fillStyle = darkCol;
-      c.beginPath(); c.ellipse(26 + seed * 4, 34, 22, 18, 0.25, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(102 - seed * 3, 40, 18, 16, -0.3, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.ellipse(64, 54, 14, 26, 0, 0, Math.PI * 2); c.fill();
+    mkFace((c, sc) => { // +X front brow/cheekbone
+      drawSpotSoft(c, sc, 26 + seed * 4, 34, 22, 18, 0.25);
+      drawSpotSoft(c, sc, 102 - seed * 3, 40, 18, 16, -0.3);
+      // Forehead blaze + soft brow shading
+      c.fillStyle = 'rgba(255,255,255,0.34)'; c.beginPath(); c.ellipse(64 * sc, 54 * sc, 14 * sc, 28 * sc, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 20 * sc, 128 * sc, 8 * sc);
     }),
-    mkFace(c => { // -X back of head
-      c.fillStyle = darkCol; c.beginPath(); c.ellipse(46, 56, 30, 26, 0.2, 0, Math.PI * 2); c.fill();
+    mkFace((c, sc) => { // -X back of head
+      drawSpotSoft(c, sc, 46, 56, 30, 26, 0.2);
     }),
-    mkFace(c => { // +Y crown
-      c.fillStyle = darkCol; c.beginPath(); c.ellipse(76, 42 + seed * 4, 24, 20, -0.2, 0, Math.PI * 2); c.fill();
+    mkFace((c, sc) => { // +Y crown
+      drawSpotSoft(c, sc, 76, 42 + seed * 4, 24, 20, -0.2);
+      c.fillStyle = 'rgba(255,255,255,0.16)'; c.beginPath(); c.ellipse(42 * sc, 80 * sc, 16 * sc, 12 * sc, 0.4, 0, Math.PI * 2); c.fill();
     }),
-    mkFace(c => { // -Y jaw shadow
-      c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 0, 128, 128);
+    mkFace((c, sc) => { // -Y jaw shadow
+      c.fillStyle = 'rgba(0,0,0,0.11)'; c.fillRect(0, 0, 128 * sc, 128 * sc);
     }),
-    mkFace(c => { // +Z right cheek
-      c.fillStyle = darkCol; c.beginPath(); c.ellipse(48, 38, 24, 20, 0.35, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgba(255,175,195,0.22)'; c.beginPath(); c.ellipse(90, 96, 16, 12, 0, 0, Math.PI * 2); c.fill();
+    mkFace((c, sc) => { // +Z right cheek + subtle eye shadow & blush
+      drawSpotSoft(c, sc, 48, 38, 24, 20, 0.35);
+      c.fillStyle = 'rgba(24,24,32,0.12)'; c.beginPath(); c.ellipse(30 * sc, 46 * sc, 11 * sc, 8 * sc, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,175,195,0.26)'; c.beginPath(); c.ellipse(90 * sc, 96 * sc, 18 * sc, 13 * sc, 0, 0, Math.PI * 2); c.fill();
     }),
-    mkFace(c => { // -Z left cheek
-      c.fillStyle = darkCol; c.beginPath(); c.ellipse(80, 46, 22, 18, -0.35, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgba(255,175,195,0.22)'; c.beginPath(); c.ellipse(38, 96, 16, 12, 0, 0, Math.PI * 2); c.fill();
+    mkFace((c, sc) => { // -Z left cheek
+      drawSpotSoft(c, sc, 80, 46, 22, 18, -0.35);
+      c.fillStyle = 'rgba(24,24,32,0.12)'; c.beginPath(); c.ellipse(98 * sc, 46 * sc, 11 * sc, 8 * sc, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,175,195,0.26)'; c.beginPath(); c.ellipse(38 * sc, 96 * sc, 18 * sc, 13 * sc, 0, 0, Math.PI * 2); c.fill();
     })
   ];
   if (cowHeadHoofMatCacheV55.size >= 64) {
@@ -3343,14 +3433,26 @@ function getCowHoofMaterialV55(hoof) {
   const key = 'hoof|' + hoof;
   const hit = cowHeadHoofMatCacheV55.get(key);
   if (hit) return hit;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = hex(hoof); ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.fillRect(0, 44, 64, 20);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(0, 6, 64, 10);
-  ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let y = 18; y < 42; y += 8) ctx.fillRect(0, y, 64, 2);
+  ctx.fillStyle = hex(hoof); ctx.fillRect(0, 0, 128, 128);
+  // Boot ankle collar highlight + lace/strap detail + dark glossy soleplate
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(0, 8, 128, 16);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  for (let y = 32; y <= 68; y += 12) ctx.fillRect(36, y, 56, 4);
+  ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(0, 78, 128, 8);
+  ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(0, 86, 128, 42);
   const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.needsUpdate = true;
-  const mat = MPBR(0xffffff, { map: tx, roughness: 0.34, metalness: 0.16, envMapIntensity: 0.72 });
+  const useMaps = !__cbIsSoftwareGl && cbActorMapsV68;
+  const mat = MPBR(0xffffff, {
+    map: tx,
+    normalMap: useMaps ? cbActorMapsV68.hoofNormal : null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: useMaps ? cbActorMapsV68.hoofRough : null,
+    roughness: useMaps ? 0.85 : 0.34,
+    metalness: 0.18,
+    envMapIntensity: 0.78
+  });
   if (cowHeadHoofMatCacheV55.size >= 64) {
     const firstKey = cowHeadHoofMatCacheV55.keys().next().value;
     const oldVal = cowHeadHoofMatCacheV55.get(firstKey);
@@ -3364,11 +3466,19 @@ function getCowHoofMaterialV55(hoof) {
 const _sharedTorsoGeoV63 = RBX(1.9, .95, 1.0, .10);
 const _sharedHeadBoxGeoV63 = RBX(.62, .58, .58, .08);
 const _sharedHoofGeoV63 = mergeParts([
-  mp(RBX(.28, .1, .27, .03), 0xffffff, [0, 0, 0]),
-  mp(CY(.022, .016, .035, 5), 0xdbe2ee, [-.08, -.055, -.08]),
-  mp(CY(.022, .016, .035, 5), 0xdbe2ee, [ .08, -.055, -.08]),
-  mp(CY(.022, .016, .035, 5), 0xdbe2ee, [-.08, -.055,  .08]),
-  mp(CY(.022, .016, .035, 5), 0xdbe2ee, [ .08, -.055,  .08])
+  mp(RBX(.24, .095, .26, .03), 0xffffff, [-.01, .005, 0]),
+  // Cloven twin-toe front cleft + heel counter guard
+  mp(RBX(.12, .082, .115, .024), 0xf4f7fc, [.105, -.005, -.068]),
+  mp(RBX(.12, .082, .115, .024), 0xf4f7fc, [.105, -.005,  .068]),
+  mp(RBX(.09, .105, .22, .025), 0xe2e8f0, [-.105, .025, 0]),
+  // Midsole plate + 6 metallic football cleat studs
+  mp(RBX(.30, .022, .25, .008), 0xc8d2e0, [.015, -.044, 0]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [-.085, -.062, -.08]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [ .025, -.062, -.08]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [ .115, -.062, -.07]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [-.085, -.062,  .08]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [ .025, -.062,  .08]),
+  mp(CY(.021, .015, .036, 6), 0xdbe2ee, [ .115, -.062,  .07])
 ]);
 function cowGeos(team, kit, hat, gk) {
   const key = team.id + '|' + kit + '|' + hat + '|' + (gk ? 1 : 0); if (cowCache[key]) return cowCache[key];
@@ -3376,28 +3486,36 @@ function cowGeos(team, kit, hat, gk) {
   const torsoGeo = _sharedTorsoGeoV63;
   const headBoxGeo = _sharedHeadBoxGeoV63;
   const hoofGeo = _sharedHoofGeoV63;
-  // Organic neck/dewlap/udder shapes only; fur coat, jersey, patterns, spots & emblems are painted flush on torsoGeo UV textures.
+  // Sculpted neck crest, shoulder yoke, layered dewlap, jersey collar trim & udder silhouette
   const body = [
-    mp(RBX(.44, .48, .54, .08), fur, [.96, 1.28, 0]),
-    mp(RBX(.38, .56, .46, .08), fur, [.86, 1.20, 0]),
+    mp(RBX(.48, .50, .56, .09), fur, [.94, 1.28, 0]),
+    mp(RBX(.38, .58, .48, .08), fur, [.85, 1.18, 0]),
+    mp(RBX(.28, .28, .28, .06), fur, [.98, .92, 0], [0, 0, -.2]),
     mp(RBX(.52, .26, .46, .07), CP, [-.52, .56, 0]),
-    mp(RBX(.24, .16, .44, .05), CP, [1.14, 1.15, 0]),
-    mp(RBX(.47, .08, .56, .03), team.c2, [.95, 1.13, 0])
+    mp(RBX(.26, .17, .45, .05), CP, [1.14, 1.15, 0]),
+    mp(RBX(.50, .09, .58, .03), team.c2, [.94, 1.14, 0]),
+    mp(RBX(.54, .05, .62, .02), kit, [.89, 1.10, 0])
   ];
-  if (f === 'bell') body.push(mp(SP(.12, 8, 6), 0xf2c200, [1.0, .74, 0]));
+  if (f === 'bell') body.push(mp(CY(.06, .14, .18, 8), 0xf2c200, [1.02, .73, 0]), mp(SP(.05, 6, 5), 0xd9a700, [1.02, .63, 0]));
   const head = [
-    mp(RBX(.3, .3, .6, .06), dark, [-.05, .1, 0]),
-    mp(RBX(.52, .32, .46, .07), CP, [.4, -.1, 0])
+    mp(RBX(.32, .32, .62, .06), dark, [-.05, .1, 0]),
+    mp(RBX(.24, .12, .50, .04), fur, [.22, .22, 0]), // brow ridge
+    mp(RBX(.28, .18, .38, .05), fur, [.28, .01, 0]), // nasal bridge
+    mp(RBX(.52, .32, .47, .08), CP, [.4, -.1, 0])
   ];
   const big = f === 'horns';
   [-1, 1].forEach(s => {
     head.push(
-      mp(RBX(.04, .065, .065, .012), dark, [.54, -.045, s * .125])
+      mp(RBX(.05, .075, .075, .015), 0xf7b8c6, [.54, -.045, s * .128]),
+      mp(RBX(.032, .042, .042, .01), 0x3b1822, [.565, -.045, s * .128])
     );
     if (f !== 'straw' && f !== 'helmet') {
+      const hz = s * (big ? .27 : .21);
+      // 3-segment multi-tone curved keratin horns
       head.push(
-        mp(CY(.098, .108, .065, 8), dark, [-.02, .26, s * (big ? .26 : .2)]),
-        mp(CN(big ? .105 : .068, big ? .64 : .34, 8), big ? 0xf5e9c8 : CC, [-.02, big ? .53 : .41, s * (big ? .26 : .2)], [-s * (big ? .72 : .48), 0, 0])
+        mp(CY(.092, .106, .07, 8), dark, [-.02, .27, hz]),
+        mp(CY(big ? .072 : .048, big ? .094 : .066, big ? .34 : .20, 8), big ? 0xf5e9c8 : CC, [-.02, big ? .42 : .36, hz * 1.16], [-s * (big ? .58 : .42), 0, .08]),
+        mp(CN(big ? .072 : .048, big ? .32 : .20, 8), dark, [.03, big ? .64 : .49, hz * 1.38], [-s * (big ? .88 : .62), 0, .24])
       );
     }
   });
@@ -3416,10 +3534,22 @@ function cowGeos(team, kit, hat, gk) {
   if (hat === 4) head.push(mp(CN(.2, .55, 8), 0xff7ac8, [0, .62, 0]), mp(SP(.06, 6, 5), 0xffd23f, [0, .92, 0]));
   const hoof = gk ? kit : (f === 'bow' ? 0xff7ac8 : dark === 0x14151a ? 0x111111 : CB);
   const kc = new THREE.Color(kit), shorts = (kc.r * 0.3 + kc.g * 0.59 + kc.b * 0.11) > 0.55 ? 0x20252f : 0xf4f6fa;
-  const leg = mergeParts([mp(RBX(.27, .3, .27), fur, [0, -.15, 0]), mp(RBX(.29, .18, .29), shorts, [0, -.09, 0]), mp(RBX(.2, .28, .2), fur, [0, -.44, 0]),
-    mp(RBX(.225, .2, .225), kit, [0, -.46, 0]), mp(RBX(.23, .04, .23), team.c2, [0, -.37, 0])]);
-  const tailUpper = mergeParts([mp(CY(.038, .028, .44, 7), fur, [0, -.22, 0])]);
-  const tailLower = mergeParts([mp(CY(.028, .020, .30, 7), fur, [0, -.15, 0]), mp(RBX(.14, .22, .14, .045), dark, [-.01, -.33, 0])]);
+  const leg = mergeParts([
+    mp(RBX(.27, .30, .27, .04), fur, [0, -.15, 0]),
+    mp(RBX(.30, .18, .30, .035), shorts, [0, -.09, 0]),
+    mp(RBX(.31, .035, .31, .01), team.c2, [0, -.165, 0]),
+    mp(RBX(.21, .10, .21, .03), fur, [0, -.28, 0]),
+    mp(RBX(.235, .055, .235, .02), 0xf1f5f9, [0, -.315, 0]),
+    mp(RBX(.228, .21, .228, .03), kit, [0, -.46, 0]),
+    mp(RBX(.24, .048, .24, .016), team.c2, [0, -.37, 0]),
+    mp(RBX(.205, .05, .205, .015), 0xffffff, [0, -.56, 0])
+  ]);
+  const tailUpper = mergeParts([mp(CY(.042, .030, .44, 7), fur, [0, -.22, 0])]);
+  const tailLower = mergeParts([
+    mp(CY(.030, .022, .30, 7), fur, [0, -.15, 0]),
+    mp(CN(.115, .26, 7), dark, [-.01, -.35, 0], [0, 0, Math.PI]),
+    mp(RBX(.12, .16, .12, .04), dark, [-.01, -.31, 0])
+  ]);
   return (cowCache[key] = { torsoGeo, headBoxGeo, hoofGeo, hoofCol: hoof, body: mergeParts(body), head: mergeParts(head), leg, tailUpper, tailLower, tail: tailUpper });
 }
 function colorDist(a, b) { const A = new THREE.Color(a), B = new THREE.Color(b); return Math.hypot(A.r - B.r, A.g - B.g, A.b - B.b) * 255; }
@@ -3436,26 +3566,27 @@ function makeShadow(sx, sz) {
 const shadowGeo = new THREE.CircleGeometry(1, 24), shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: softTex, transparent: true, opacity: __cbIsSoftwareGl ? 0.44 : 0.25, depthWrite: false });
 const _cowSharedGeoV57 = {
   helmetGlass: null, helmetCollar: null, helmetCollarMat: null,
-  armSleeve: null, armGlove: null, armThumb: null, armCuff: null, armGloveMat: null, sleeveMats: Object.create(null),
-  eyeScleraGeo: null, eyePupilGeo: null, eyeGlintGeo: null, eyelidGeo: null,
-  jawLipGeo: null, jawMouthGeo: null, earGeo: null, earTagGeo: null,
-  eyeWhiteMat: null, eyePupilMat: null, lipMat: null, mouthMat: null, earTagMat: null, faceCoatMats: Object.create(null)
+  armSleeve: null, armGlove: null, armPalm: null, armThumb: null, armCuff: null, armGloveMat: null, armPalmMat: null, sleeveMats: Object.create(null),
+  eyeScleraGeo: null, eyeIrisGeo: null, eyePupilGeo: null, eyeGlintGeo: null, eyelidGeo: null,
+  jawLipGeo: null, jawMouthGeo: null, earGeo: null, earInnerGeo: null, earTagGeo: null,
+  eyeWhiteMat: null, eyeIrisMat: null, eyePupilMat: null, lipMat: null, mouthMat: null, earTagMat: null, faceCoatMats: Object.create(null)
 };
 function _getSleeveMatV57(kit) {
   const k = Number(kit) || 0;
   return _cowSharedGeoV57.sleeveMats[k] || (_cowSharedGeoV57.sleeveMats[k] = cbApplyActorPbrRimShaderV64(MPBR(k, {
     roughness: 0.72, metalness: 0.05,
     normalMap: cbActorMapsV68 ? cbActorMapsV68.kitNormal : null,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.58, 0.58),
     roughnessMap: cbActorMapsV68 ? cbActorMapsV68.kitRough : null
   }), 'cow_kit'));
 }
 function _getFaceCoatMatV67(colHex) {
   const k = Number(colHex) || 0;
   return _cowSharedGeoV57.faceCoatMats[k] || (_cowSharedGeoV57.faceCoatMats[k] = cbApplyActorPbrRimShaderV64(MPBR(k, {
-    roughness: 0.78, metalness: 0.02, envMapIntensity: 0.35,
+    roughness: 0.80, metalness: 0.02, envMapIntensity: 0.38,
     normalMap: cbActorMapsV68 ? cbActorMapsV68.furNormal : null,
-    normalScale: new THREE.Vector2(0.42, 0.42)
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: cbActorMapsV68 ? cbActorMapsV68.furRough : null
   }), 'cow_sss'));
 }
 function makeCow(team, role, hatIdx) {
@@ -3472,21 +3603,24 @@ function makeCow(team, role, hatIdx) {
   const headBoxMesh = new THREE.Mesh(G.headBoxGeo, getCowHeadMaterialsV55(team.id, fur, dark));
   head.add(headBoxMesh);
   head.add(new THREE.Mesh(G.head, matCow));
-  // Animated facial rig: eyes with pupils & eyelids, expressive jaw/mouth, and mobile ears.
+  // Animated facial rig: eyes with amber iris, pupils & eyelids, expressive jaw/mouth, and layered ears.
   if (!_cowSharedGeoV57.eyeScleraGeo) {
-    _cowSharedGeoV57.eyeScleraGeo = RBX(0.12, 0.11, 0.04, 0.015);
-    _cowSharedGeoV57.eyePupilGeo = RBX(0.064, 0.074, 0.036, 0.012);
+    _cowSharedGeoV57.eyeScleraGeo = RBX(0.125, 0.115, 0.04, 0.015);
+    _cowSharedGeoV57.eyeIrisGeo = RBX(0.084, 0.088, 0.032, 0.012);
+    _cowSharedGeoV57.eyePupilGeo = RBX(0.056, 0.066, 0.036, 0.012);
     _cowSharedGeoV57.eyeGlintGeo = RBX(0.022, 0.022, 0.026, 0.006);
-    _cowSharedGeoV57.eyelidGeo = RBX(0.128, 0.118, 0.048, 0.014);
+    _cowSharedGeoV57.eyelidGeo = RBX(0.132, 0.120, 0.048, 0.014);
     _cowSharedGeoV57.jawLipGeo = RBX(0.40, 0.075, 0.37, 0.03);
     _cowSharedGeoV57.jawMouthGeo = RBX(0.28, 0.055, 0.31, 0.015);
-    _cowSharedGeoV57.earGeo = RBX(0.11, 0.09, 0.30, 0.03);
+    _cowSharedGeoV57.earGeo = RBX(0.11, 0.095, 0.31, 0.03);
+    _cowSharedGeoV57.earInnerGeo = RBX(0.068, 0.055, 0.22, 0.02);
     _cowSharedGeoV57.earTagGeo = RBX(0.055, 0.09, 0.045);
-    _cowSharedGeoV57.eyeWhiteMat = MPBR(0xffffff, { roughness: 0.25, metalness: 0.02 });
-    _cowSharedGeoV57.eyePupilMat = MPBR(0x14151a, { roughness: 0.18, metalness: 0.05 });
+    _cowSharedGeoV57.eyeWhiteMat = MPBR(0xffffff, { roughness: 0.22, metalness: 0.02 });
+    _cowSharedGeoV57.eyeIrisMat = MPBR(0x7c4a1d, { roughness: 0.20, metalness: 0.04 });
+    _cowSharedGeoV57.eyePupilMat = MPBR(0x14151a, { roughness: 0.15, metalness: 0.05 });
     _cowSharedGeoV57.lipMat = cbApplyActorPbrRimShaderV64(MPBR(0xe68da0, { roughness: 0.62, metalness: 0.02 }), 'cow_sss');
     _cowSharedGeoV57.mouthMat = MPBR(0x6b2838, { roughness: 0.72, metalness: 0.0 });
-    _cowSharedGeoV57.earTagMat = MPBR(0xffd23f, { roughness: 0.42, metalness: 0.25 });
+    _cowSharedGeoV57.earTagMat = MPBR(0xffd23f, { roughness: 0.38, metalness: 0.32 });
   }
   const furFaceMat = _getFaceCoatMatV67(fur), darkFaceMat = _getFaceCoatMatV67(dark);
   const faceEyes = [], faceEars = [];
@@ -3496,10 +3630,12 @@ function makeCow(team, role, hatIdx) {
     head.add(sclera);
     const iris = new THREE.Group();
     iris.position.set(0.265, 0.12, s * 0.296);
+    const irisRing = new THREE.Mesh(_cowSharedGeoV57.eyeIrisGeo, _cowSharedGeoV57.eyeIrisMat);
+    irisRing.position.set(-0.004, 0, -s * 0.002);
     const pupil = new THREE.Mesh(_cowSharedGeoV57.eyePupilGeo, _cowSharedGeoV57.eyePupilMat);
     const glint = new THREE.Mesh(_cowSharedGeoV57.eyeGlintGeo, _cowSharedGeoV57.eyeWhiteMat);
     glint.position.set(0.015, 0.018, s * 0.010);
-    iris.add(pupil, glint);
+    iris.add(irisRing, pupil, glint);
     head.add(iris);
     const lid = new THREE.Mesh(_cowSharedGeoV57.eyelidGeo, furFaceMat);
     lid.position.set(0.245, 0.165, s * 0.286);
@@ -3513,6 +3649,10 @@ function makeCow(team, role, hatIdx) {
     earBlade.position.set(0, 0, s * 0.13);
     earBlade.rotation.x = s * 0.3;
     earPivot.add(earBlade);
+    const earInner = new THREE.Mesh(_cowSharedGeoV57.earInnerGeo, _cowSharedGeoV57.lipMat);
+    earInner.position.set(0.032, -0.008, s * 0.13);
+    earInner.rotation.x = s * 0.3;
+    earPivot.add(earInner);
     const earTag = new THREE.Mesh(_cowSharedGeoV57.earTagGeo, _cowSharedGeoV57.earTagMat);
     earTag.position.set(0, -0.12, s * 0.28);
     earPivot.add(earTag);
@@ -3544,12 +3684,14 @@ function makeCow(team, role, hatIdx) {
     const hm = new THREE.Mesh(G.hoofGeo, hoofMat); hoofPivot.add(hm);
     pv.add(hoofPivot); body.add(pv); legs.push(pv); hoofs.push(hoofPivot);
   });
-  // Goalkeepers get visible blocky arms, gloves with cuff + thumb, keeping original cow style.
+  // Goalkeepers get visible blocky arms, gloves with wrist cuff, palm grip & thumb, keeping original cow style.
   if (!_cowSharedGeoV57.armSleeve) _cowSharedGeoV57.armSleeve = RBX(0.32, 0.48, 0.24);
   if (!_cowSharedGeoV57.armGlove) _cowSharedGeoV57.armGlove = RBX(0.28, 0.22, 0.3);
+  if (!_cowSharedGeoV57.armPalm) _cowSharedGeoV57.armPalm = RBX(0.06, 0.19, 0.26, 0.015);
   if (!_cowSharedGeoV57.armThumb) _cowSharedGeoV57.armThumb = RBX(0.11, 0.12, 0.1, 0.02);
   if (!_cowSharedGeoV57.armCuff) _cowSharedGeoV57.armCuff = RBX(0.30, 0.07, 0.32, 0.02);
   if (!_cowSharedGeoV57.armGloveMat) _cowSharedGeoV57.armGloveMat = cbApplyActorPbrRimShaderV64(MPBR(0xf4f6fa, { roughness: 0.48, metalness: 0.04 }), 'cow');
+  if (!_cowSharedGeoV57.armPalmMat) _cowSharedGeoV57.armPalmMat = MPBR(0x1f2937, { roughness: 0.82, metalness: 0.02 });
   const sleeveMat = _getSleeveMatV57(kit), cuffMat = _getSleeveMatV57(team.c2);
   const arms = [];
   [-1, 1].forEach(side => {
@@ -3560,6 +3702,8 @@ function makeCow(team, role, hatIdx) {
     cuff.position.set(0.13, -0.20, side * 0.11); arm.add(cuff);
     const glove = new THREE.Mesh(_cowSharedGeoV57.armGlove, _cowSharedGeoV57.armGloveMat);
     glove.position.set(0.15, -0.29, side * 0.12); arm.add(glove);
+    const palm = new THREE.Mesh(_cowSharedGeoV57.armPalm, _cowSharedGeoV57.armPalmMat);
+    palm.position.set(0.285, -0.29, side * 0.12); arm.add(palm);
     const thumb = new THREE.Mesh(_cowSharedGeoV57.armThumb, _cowSharedGeoV57.armGloveMat);
     thumb.position.set(0.22, -0.28, side * 0.02); arm.add(thumb);
     body.add(arm); arms.push(arm);
@@ -3577,12 +3721,13 @@ function makeCow(team, role, hatIdx) {
 function applyCowSkinV54(c, av) {
   if (!c || !c.torsoMesh) return;
   const t = c.baseTeam || c.tdef || TEAMS[0];
-  const isLocalHuman = !!(players && players[0] && players[0].cow === c && av);
-  const fur = isLocalHuman && av.coat ? parseInt(String(av.coat).replace('#', ''), 16) : (c.baseFur !== undefined ? c.baseFur : CW);
-  const num = isLocalHuman && av.number ? av.number : (c.num || 10);
-  const pname = isLocalHuman && av.surname ? av.surname : (c.pname || '');
-  const scarfOn = isLocalHuman && av.scarfOn;
-  const scarf = isLocalHuman && av.scarf ? av.scarf : '';
+  const isAvatarCow = !!(av && typeof v21AvatarCow !== 'undefined' && v21AvatarCow === c);
+  const useCustomCoat = !!(isAvatarCow && av.coat && (!settings.coatVariety || av.customCoat));
+  const fur = useCustomCoat ? parseInt(String(av.coat).replace('#', ''), 16) : (c.baseFur !== undefined ? c.baseFur : CW);
+  const num = isAvatarCow && av.number ? av.number : (c.num || 10);
+  const pname = isAvatarCow && av.surname ? av.surname : (c.pname || '');
+  const scarfOn = isAvatarCow && av.scarfOn;
+  const scarf = isAvatarCow && av.scarf ? av.scarf : '';
   const skinKey = [t.id, fur, c.baseDark, c.baseKit, t.c2, t.pat | 0, t.feat || '', c.isGk ? 1 : 0, num, pname, c.isCaptain ? 1 : 0, scarfOn ? 1 : 0, scarf].join('|');
   if (c._skinKeyV54 === skinKey) return;
   c._skinKeyV54 = skinKey;
@@ -3615,52 +3760,34 @@ const refLegs = [], refArms = [];
 // ================== Мяч ==================
 const BRW = BR * S, BVIS = 0.92, ballMesh = new THREE.Group();
 const ballBaseMat = cbApplyActorPbrRimShaderV64(MPBR(0xffffff, {
-  roughness: 0.28, metalness: 0.08, envMapIntensity: 0.92,
+  map: cbActorMapsV68 && cbActorMapsV68.ballAlbedo ? cbActorMapsV68.ballAlbedo : null,
+  roughness: cbActorMapsV68 && cbActorMapsV68.ballRough ? 0.92 : 0.26, metalness: 0.08, envMapIntensity: 0.96,
   normalMap: cbActorMapsV68 ? cbActorMapsV68.ballNormal : null,
-  normalScale: new THREE.Vector2(0.88, 0.88),
+  normalScale: new THREE.Vector2(0.95, 0.95),
   roughnessMap: cbActorMapsV68 ? cbActorMapsV68.ballRough : null
 }), 'ball'), ballPatchMat = cbApplyActorPbrRimShaderV64(MPBR(0x1b1b1b, {
-  roughness: 0.34, metalness: 0.1, envMapIntensity: 0.78,
+  map: cbActorMapsV68 && cbActorMapsV68.ballAlbedo ? cbActorMapsV68.ballAlbedo : null,
+  roughness: cbActorMapsV68 && cbActorMapsV68.ballRough ? 0.95 : 0.32, metalness: 0.1, envMapIntensity: 0.84,
   normalMap: cbActorMapsV68 ? cbActorMapsV68.ballNormal : null,
-  normalScale: new THREE.Vector2(0.65, 0.65)
-}), 'ball');
-cbLoadTex('ball-pebble.png', { rx: 1, ry: 1, aniso: 4 }, tx => { ballBaseMat.map = tx; ballBaseMat.needsUpdate = true; });
+  normalScale: new THREE.Vector2(0.82, 0.82),
+  roughnessMap: cbActorMapsV68 ? cbActorMapsV68.ballRough : null
+}), 'ball'), ballSeamCoreMatV75 = MPBR(0x11151d, { roughness: 0.84, metalness: 0.05 });
+cbLoadTex('ball-pebble.png', { rx: 1, ry: 1, aniso: 4 }, tx => {
+  if (!cbActorMapsV68 || !cbActorMapsV68.ballAlbedo) { ballBaseMat.map = tx; ballBaseMat.needsUpdate = true; }
+});
 if (!__cbIsSoftwareGl) {
   cbLoadTex('ball-bump.png', { rx: 1, ry: 1, linear: true, aniso: 4 }, tx => { if (!cbActorMapsV68) { ballBaseMat.bumpMap = tx; ballBaseMat.bumpScale = gfxLevel() === 'low' ? 0.022 : 0.036; ballBaseMat.needsUpdate = true; } });
 }
-ballMesh.userData.fieldDynamic = true; ballMesh.add(new THREE.Mesh(new THREE.SphereGeometry(BRW, 24, 18), ballBaseMat));
-{
-  const phi = (1 + Math.sqrt(5)) / 2, dirs = [[0,1,phi],[0,-1,phi],[0,1,-phi],[0,-1,-phi],[1,phi,0],[-1,phi,0],[1,-phi,0],[-1,-phi,0],[phi,0,1],[-phi,0,1],[phi,0,-1],[-phi,0,-1]];
-  const plateGeo = new THREE.CylinderGeometry(BRW * 0.37, BRW * 0.39, BRW * 0.024, 5);
-  plateGeo.rotateX(Math.PI / 2);
-  const nonIdx = plateGeo.index ? plateGeo.toNonIndexed() : plateGeo;
-  const srcPos = nonIdx.attributes.position.array, srcNor = nonIdx.attributes.normal.array, srcUv = nonIdx.attributes.uv ? nonIdx.attributes.uv.array : null;
-  const stride = srcPos.length, uvStride = (stride / 3) * 2;
-  const mergedPos = new Float32Array(stride * dirs.length), mergedNor = new Float32Array(stride * dirs.length), mergedUv = new Float32Array(uvStride * dirs.length);
-  const helperObj = new THREE.Object3D(), vTmp = new THREE.Vector3(), nMat = new THREE.Matrix3();
-  for (let di = 0; di < dirs.length; di++) {
-    const d = dirs[di];
-    vTmp.set(d[0], d[1], d[2]).normalize();
-    helperObj.position.copy(vTmp).multiplyScalar(BRW * 0.992);
-    helperObj.lookAt(vTmp.x * 5, vTmp.y * 5, vTmp.z * 5);
-    helperObj.updateMatrix();
-    nMat.getNormalMatrix(helperObj.matrix);
-    const pOff = di * stride, uOff = di * uvStride;
-    for (let k = 0; k < stride; k += 3) {
-      vTmp.set(srcPos[k], srcPos[k + 1], srcPos[k + 2]).applyMatrix4(helperObj.matrix);
-      mergedPos[pOff + k] = vTmp.x; mergedPos[pOff + k + 1] = vTmp.y; mergedPos[pOff + k + 2] = vTmp.z;
-      vTmp.set(srcNor[k], srcNor[k + 1], srcNor[k + 2]).applyMatrix3(nMat).normalize();
-      mergedNor[pOff + k] = vTmp.x; mergedNor[pOff + k + 1] = vTmp.y; mergedNor[pOff + k + 2] = vTmp.z;
-    }
-    if (srcUv) mergedUv.set(srcUv, uOff);
-  }
-  if (nonIdx !== plateGeo) nonIdx.dispose();
-  plateGeo.dispose();
-  const patchesGeo = new THREE.BufferGeometry();
-  patchesGeo.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
-  patchesGeo.setAttribute('normal', new THREE.BufferAttribute(mergedNor, 3));
-  patchesGeo.setAttribute('uv', new THREE.BufferAttribute(mergedUv, 2));
-  ballMesh.add(new THREE.Mesh(patchesGeo, ballPatchMat));
+ballMesh.userData.fieldDynamic = true;
+if (window.CowballGfxV68 && window.CowballGfxV68.buildMatchBall32Panel) {
+  const b32 = window.CowballGfxV68.buildMatchBall32Panel(BRW, __cbIsSoftwareGl);
+  const seamMesh = new THREE.Mesh(b32.seamGeo, ballSeamCoreMatV75);
+  const hexMesh = new THREE.Mesh(b32.hexGeo, ballBaseMat);
+  const pentMesh = new THREE.Mesh(b32.pentGeo, ballPatchMat);
+  const valveMesh = new THREE.Mesh(b32.valveGeo, MPBR(0x9ca3af, { roughness: 0.32, metalness: 0.65 }));
+  ballMesh.add(seamMesh, hexMesh, pentMesh, valveMesh);
+} else {
+  ballMesh.add(new THREE.Mesh(new THREE.SphereGeometry(BRW, 24, 18), ballBaseMat));
 }
 const ballGlowMatV64 = __cbIsSoftwareGl
   ? new THREE.MeshBasicMaterial({ color: 0xff8a1a, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -4918,8 +5045,12 @@ function humanControl(p, c, dt) {
   if (c.skillCd > 0) c.skillCd = Math.max(0, c.skillCd - dt);
   const ragDown = c.ragT > (c.ragMax || 26) * 0.45;
   const shielding = !ragDown && !!inp.shield && (ball.carrier === c || dBall(c) < CR + effBR() + 26);
+  const jockeying = !ragDown && !shielding && (!!inp.shield || !!inp.finesse) && ball.carrier !== c && (!ball.holder || ball.holder.team !== c.team) && dBall(c) > CR + effBR() + 14;
+  const agileDrib = !ragDown && !shielding && !!inp.finesse && (ball.carrier === c || dBall(c) <= CR + effBR() + 26);
   if (shielding) c.shieldT = 10;
-  const mag = Math.hypot(inp.x, inp.y), spr = !ragDown && !shielding && (inp.sprint || c.skillBurstT > 0) && p.stamina > 0.04 && mag > 0.2;
+  if (jockeying) c.jockeyT = 6;
+  if (agileDrib) c.agileT = 6;
+  const mag = Math.hypot(inp.x, inp.y), spr = !ragDown && !shielding && !agileDrib && (inp.sprint || c.skillBurstT > 0) && p.stamina > 0.04 && mag > 0.2;
   const cTr = _traitOfV72(c);
   const magMul = settings.mutMagnet ? 1.55 : 1;
   const closeToBall = dBall(c) < (CR + BR + 23) * magMul;
@@ -4943,7 +5074,7 @@ function humanControl(p, c, dt) {
   }
   const drainMul = cTr ? cTr.staminaDrainMul : 1;
   if (spr) p.stamina = Math.max(0, p.stamina - (dt / 60 / 2.2) * drainMul); else p.stamina = Math.min(1, p.stamina + dt / 60 / (mag < 0.2 ? 2.8 : 4.5));
-  let speed = 2.3 * (0.92 + 0.045 * c.tdef.spd) * (spr ? 1.35 : 1) * (shielding ? 0.78 : 1) * (c.speedBoost > 0 ? 1.35 : 1) * (c.skillBurstT > 0 ? 1.22 : 1) * (ragDown ? 0.18 : 1);
+  let speed = 2.3 * (0.92 + 0.045 * c.tdef.spd) * (spr ? 1.35 : 1) * (shielding ? 0.78 : jockeying ? 0.88 : agileDrib ? 0.93 : 1) * (c.speedBoost > 0 ? 1.35 : 1) * (c.skillBurstT > 0 ? 1.22 : 1) * (ragDown ? 0.18 : 1);
   if (cTr && cTr.staminaDrainMul < 1 && spr) speed *= 1.04;
   if (inp.kick) p.charge = Math.min(1, p.charge + dt / 46);
   if (p.id === 1) updateShotMeterV63(p.charge, inp.kick && state === 'play');
@@ -4962,6 +5093,7 @@ function humanControl(p, c, dt) {
       const isChip = (inp.pass || (gkRushed && p.charge > 0.14 && p.charge < 0.68)) && Math.abs(goalX - ball.x) < 260;
       const isFinesse = !isChip && !!inp.finesse;
       const isLowDriven = !isChip && !isFinesse && p.charge < 0.24;
+      const isKnuckle = !isChip && !isFinesse && p.charge >= 0.86 && Math.abs(inp.y || 0) < 0.25;
       const physK = window.CowballPhysicsV47;
       const timing = physK && typeof physK.timedShotBonus === 'function' ? physK.timedShotBonus(p.charge) : null;
       const timingPow = timing ? timing.powerMul : 1;
@@ -4973,15 +5105,15 @@ function humanControl(p, c, dt) {
         const csJ = Math.cos(jit), snJ = Math.sin(jit);
         [dx, dy] = [dx * csJ - dy * snJ, dx * snJ + dy * csJ];
       }
-      let power = lerp(isChip ? 7.6 : 8.4, isChip ? 14.8 : 20.8, Math.max(0.08, p.charge)) * (0.93 + 0.045 * c.tdef.pow) * timingPow * (isLowDriven ? 1.08 : isFinesse ? 0.96 : 1);
+      let power = lerp(isChip ? 7.6 : 8.4, isChip ? 14.8 : 20.8, Math.max(0.08, p.charge)) * (0.93 + 0.045 * c.tdef.pow) * timingPow * (isLowDriven ? 1.08 : isKnuckle ? 1.07 : isFinesse ? 0.96 : 1);
       if (cTr && longShot) power *= cTr.longShotMul;
       if (cTr && (ball.h || 0) > 0.25) power *= cTr.volleyPowerMul;
       const lift = isChip && physK && typeof physK.chipLift === 'function'
         ? physK.chipLift(dKeeper)
         : (isLowDriven ? 0.018 : (physK && typeof physK.shotLift === 'function' ? physK.shotLift(p.charge) : 0));
       const baseCurl = clamp(-(inp.y || 0) * 0.036 + ((ball.y - H / 2) / Math.max(1, FH / 2)) * 0.018, -0.052, 0.052) * (c.team === 0 ? 1 : -1) * timingCurl;
-      const sideCurl = isFinesse ? clamp(baseCurl * 1.45 + (Math.sign(H / 2 - ball.y) || 1) * (c.team === 0 ? 0.022 : -0.022), -0.055, 0.055) : baseCurl;
-      const shotTopspin = isChip ? -0.020 : isFinesse ? 0.028 : isLowDriven ? 0.014 : 0.020;
+      const sideCurl = isKnuckle ? 0 : (isFinesse ? clamp(baseCurl * 1.45 + (Math.sign(H / 2 - ball.y) || 1) * (c.team === 0 ? 0.022 : -0.022), -0.055, 0.055) : baseCurl);
+      const shotTopspin = isChip ? -0.020 : isKnuckle ? 0.006 : isFinesse ? 0.028 : isLowDriven ? 0.014 : 0.020;
       kickBall(c, dx, dy, power, 'shot', lift, sideCurl, shotTopspin);
       if (timing && timing.tier === 'perfect') {
         p.perfectShotT = 95;
@@ -5097,7 +5229,7 @@ function kickBall(c, dx, dy, power, kind, lift, customSpin, customTopspin) {
   ball.vh = lift || 0; if (lift) ball.h = Math.max(ball.h || 0, 0.03);
   const curveMul = settings.mutSuperCurve ? 1.85 : 1, curveCap = settings.mutSuperCurve ? 0.095 : 0.055;
   if (typeof customSpin === 'number' && Number.isFinite(customSpin)) ball.curve = clamp(customSpin * curveMul, -curveCap, curveCap);
-  else if (kind === 'shot' && Math.abs(dy) + Math.abs(c.vy) > 0.15) ball.curve = clamp((dy * 0.034 - (c.vy || 0) * 0.009) * (c.team === 0 ? -1 : 1) * curveMul, -curveCap, curveCap);
+  else if (kind === 'shot' && Math.abs(dy) + Math.abs(c.vy) > 0.15) ball.curve = clamp((dy * 0.038 - (c.vy || 0) * 0.01) * (c.team === 0 ? -1 : 1) * curveMul, -curveCap, curveCap);
   ball.topspin = typeof customTopspin === 'number' && Number.isFinite(customTopspin)
     ? customTopspin
     : (kind === 'pass' ? ((lift || 0) > 0.08 ? -0.016 : 0) : ((lift || 0) > 0.14 ? -0.018 : 0.018));
@@ -5326,25 +5458,25 @@ const minOppDist = (c, x, y) => {
   const eng = window.CowballEngine;
   if (eng && _cowGridEntsV62.length === cows.length && cows.length) {
     const ids = eng.queryNearbyEntities(x, y, 150, _nearbyQueryBufV62);
-    let m = 999;
+    let m2 = 999 * 999;
     for (let k = 0; k < ids.length; k++) {
       const o = cows[ids[k]];
       if (o && o.team !== c.team && o.role !== 'gk' && !o.dismissed) {
-        const d = Math.hypot(o.x - x, o.y - y);
-        if (d < m) m = d;
+        const dx = o.x - x, dy = o.y - y, d2 = dx * dx + dy * dy;
+        if (d2 < m2) m2 = d2;
       }
     }
-    if (m < 999) return m;
+    if (m2 < 999 * 999) return Math.sqrt(m2);
   }
-  let m = 999;
+  let m2 = 999 * 999;
   for (let i = 0; i < cows.length; i++) {
     const o = cows[i];
     if (o.team !== c.team && o.role !== 'gk' && !o.dismissed) {
-      const d = Math.hypot(o.x - x, o.y - y);
-      if (d < m) m = d;
+      const dx = o.x - x, dy = o.y - y, d2 = dx * dx + dy * dy;
+      if (d2 < m2) m2 = d2;
     }
   }
-  return m;
+  return Math.sqrt(m2);
 };
 function laneBlocked(c, x0, y0, x1, y1, r) {
   const sx = x1 - x0, sy = y1 - y0, L2 = sx * sx + sy * sy || 1, r2 = r * r;
@@ -5362,7 +5494,7 @@ function laneBlocked(c, x0, y0, x1, y1, r) {
 const closingIntensity = () => { const window = Math.max(1, Math.min(20, settings.time * 0.2)); return clamp((window - timeLeft) / window, 0, 1); };
 function tackleSteal(c, hold) {   // мяч выбит у владельца и летит вперёд, к воротам соперника
   ball.carrier = null; ball.holder = null; hold.cd = 26; hold.stum = 1; c.kickAnim = 0.7; c.tackleAnim = 1; c.kickKind = 'touch'; c.kickLeg = legSide(c); lastTouch = c;
-  const tdx = hold.x - c.x, tdy = hold.y - c.y, tLen = Math.hypot(tdx, tdy) || 1;
+  const tdx = hold.x - c.x, tdy = hold.y - c.y, tLen = Math.sqrt(tdx * tdx + tdy * tdy) || 1;
   const ca = Math.cos(hold.ang), sa = Math.sin(hold.ang);
   hold.ragT = 26; hold.ragMax = 26;
   hold.ragDirX = (tdx * ca - tdy * sa) / tLen;
@@ -5373,7 +5505,7 @@ function tackleSteal(c, hold) {   // мяч выбит у владельца и 
   if (stats && stats.steals && c) stats.steals[c.team]++;
   if (stats && stats.passStreak) stats.passStreak[0] = stats.passStreak[1] = 0;
   if (c && c.ctrl) triggerHaptic(22);
-  const [dx, dy] = norm(ball.x - c.x, ball.y - c.y), [gx, gy] = norm((c.team === 0 ? FX + FW : FX) - ball.x, H / 2 - ball.y);
+  const [dx, dy] = normOut(ball.x - c.x, ball.y - c.y, _normTmp0V74), [gx, gy] = normOut((c.team === 0 ? FX + FW : FX) - ball.x, H / 2 - ball.y, _normTmp1V74);
   ball.vx = dx * 3.2 + gx * 3 + c.vx * 0.5; ball.vy = dy * 3.2 + gy * 3 + c.vy * 0.5; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.16);
   SFX.kick(0.3, sPan(ball.x)); addShake(0.18);
   if (effParts()) { scatterGrass(c, 4, 0.06); spawnSkidV57(wx(hold.x), wz(hold.y), hold.ang, 0x3b2a19); }
@@ -5397,21 +5529,26 @@ function aiOrTackle(c, D) {
   }
   if (dBall(c) < CR + BR + 4) aiAct(c, D);
 }
-function wallSafeDir(b, inside, goalX) {   // направление на ворота с отклонением от бортов: мяч не загоняют в стену
-  let ax = goalX - b.x, ay = H / 2 - b.y; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
+function wallSafeDir(b, inside, goalX, out) {   // направление на ворота с отклонением от бортов: мяч не загоняют в стену
+  const dst = out || _wallDirTmpV74;
+  let ax = goalX - b.x, ay = H / 2 - b.y; const l = Math.sqrt(ax * ax + ay * ay) || 1; ax /= l; ay /= l;
   const m = 70; let ix = 0, iy = 0;
   if (b.y < FY + m) iy += 1 - (b.y - FY) / m; if (b.y > FY + FH - m) iy -= 1 - (FY + FH - b.y) / m;
   const endX = inside > 0 ? FX + FW : FX, dEnd = Math.abs(endX - b.x);
   if (dEnd < m && Math.abs(b.y - H / 2) > GH / 2 - 10) ix -= inside * (1 - dEnd / m);
-  const vx = ax + ix * 0.9, vy = ay + iy * 0.9, vl = Math.hypot(vx, vy) || 1; return [vx / vl, vy / vl];
+  const vx = ax + ix * 0.9, vy = ay + iy * 0.9, vl = Math.sqrt(vx * vx + vy * vy) || 1;
+  dst[0] = vx / vl; dst[1] = vy / vl;
+  return dst;
 }
 const _dribbleOppsTmpV57 = [];
-function dribbleDir(c, inside, goalX) {   // ведение: использует Web Worker (11x11) или выбирает безопасный коридор
+function dribbleDir(c, inside, goalX, out) {   // ведение: использует Web Worker (11x11) или выбирает безопасный коридор
+  const dst = out || _dribDirTmpV74;
   const eng = window.CowballEngine;
   if (cows.length >= 10 && eng && eng.tacticalWorker && c._idxV72 !== undefined) {
     const adv = eng.tacticalWorker.getAdvice(c._idxV72);
     if (adv && Number.isFinite(adv.dribbleDx) && Number.isFinite(adv.dribbleDy)) {
-      return [adv.dribbleDx, adv.dribbleDy];
+      dst[0] = adv.dribbleDx; dst[1] = adv.dribbleDy;
+      return dst;
     }
   }
   if (window.CowballAIV47 && typeof window.CowballAIV47.chooseDribbleHeading === 'function') {
@@ -5422,26 +5559,31 @@ function dribbleDir(c, inside, goalX) {   // ведение: используе�
       left: FX + CR, right: FX + FW - CR, top: FY + CR, bottom: FY + FH - CR,
       opponents: _dribbleOppsTmpV57
     });
-    if (chosen && Number.isFinite(chosen.x) && Number.isFinite(chosen.y)) return [chosen.x, chosen.y];
+    if (chosen && Number.isFinite(chosen.x) && Number.isFinite(chosen.y)) { dst[0] = chosen.x; dst[1] = chosen.y; return dst; }
   }
-  let ax = goalX - c.x, ay = H / 2 - c.y; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
+  let ax = goalX - c.x, ay = H / 2 - c.y; const al = Math.sqrt(ax * ax + ay * ay) || 1; ax /= al; ay /= al;
   let rx = 0, ry = 0;
   for (let i = 0; i < cows.length; i++) {
     const o = cows[i];
-    if (o.team === c.team) continue; const ddx = c.x - o.x, ddy = c.y - o.y, d = Math.hypot(ddx, ddy); if (d > 120 || d < 0.1) continue;
+    if (o.team === c.team) continue;
+    const ddx = c.x - o.x, ddy = c.y - o.y, d2 = ddx * ddx + ddy * ddy;
+    if (d2 > 14400 || d2 < 0.01) continue;
+    const d = Math.sqrt(d2);
     const ahead = (o.x - c.x) * inside > -20 ? 1.4 : 0.5, w = (1 - d / 120) * ahead * (o.role === 'gk' ? 0.7 : 1.4);
     rx += ddx / d * w; ry += ddy / d * w + (ddy >= 0 ? 1 : -1) * w * 0.8;
   }
   const mx = 62; if (c.y < FY + mx) ry += (1 - (c.y - FY) / mx) * 1.2; if (c.y > FY + FH - mx) ry -= (1 - (FY + FH - c.y) / mx) * 1.2;
   const endX = inside > 0 ? FX + FW : FX, dEnd = Math.abs(endX - c.x);
   if (dEnd < 90 && Math.abs(c.y - H / 2) > GH / 2 - 10) rx -= inside * (1 - dEnd / 90) * 1.2;
-  const vx = ax + rx * 1.1, vy = ay + ry * 1.1, l = Math.hypot(vx, vy) || 1; return [vx / l, vy / l];
+  const vx = ax + rx * 1.1, vy = ay + ry * 1.1, l = Math.sqrt(vx * vx + vy * vy) || 1;
+  dst[0] = vx / l; dst[1] = vy / l;
+  return dst;
 }
 function aiAct(c, D) {
   if (matchCfg && matchCfg.customMode === 'foottennis') {
     const insideFt = c.team === 0 ? 1 : -1;
     const tx = W / 2 + insideFt * (90 + _simNext() * 140), ty = clamp(H / 2 + (_simNext() - 0.5) * 180, FY + 40, FY + FH - 40);
-    const [dx, dy] = norm(tx - ball.x, ty - ball.y);
+    const [dx, dy] = normOut(tx - ball.x, ty - ball.y, _normTmp0V74);
     kickBall(c, dx, dy, 8.2 + _simNext() * 2.4, 'pass', 0.175);
     c.cd = 18;
     return;
@@ -5465,7 +5607,9 @@ function aiAct(c, D) {
   for (let mi = 0; mi < cows.length; mi++) {
     const m = cows[mi];
     if (m === c || m.team !== c.team || m.role === 'gk' || m.dismissed) continue;
-    const dx = m.x - c.x, dy = m.y - c.y, d = Math.hypot(dx, dy); if (d < 60 || d > 450) continue;
+    const dx = m.x - c.x, dy = m.y - c.y, d2 = dx * dx + dy * dy;
+    if (d2 < 3600 || d2 > 202500) continue;
+    const d = Math.sqrt(d2);
     const receiveEta = d / Math.max(4, power * 0.75);
     const receiveX = clamp(m.x + m.vx * receiveEta * 0.65, FX + CR, FX + FW - CR);
     const receiveY = clamp(m.y + m.vy * receiveEta * 0.65, FY + CR, FY + FH - CR);
@@ -5492,49 +5636,55 @@ function aiAct(c, D) {
   if (sShoot >= sPass && sShoot >= sCarry && sShoot > 0.3) {
     const aimError = D.aim * (1.0 - 0.3 * quality);
     const ay = clamp(bestShotY + (_simNext() - 0.5) * aimError, H / 2 - GH / 2 + 12, H / 2 + GH / 2 - 12);
-    const sx = goalX - ball.x, sy = ay - ball.y, sm = 1 / (Math.hypot(sx, sy) || 1);
+    const sx = goalX - ball.x, sy = ay - ball.y, sm = 1 / (Math.sqrt(sx * sx + sy * sy) || 1);
     kickBall(c, sx * sm, sy * sm, power * 1.15, 'shot');
   } else if (crossM && sCross > sCarry && sCross > sShoot - 0.15) {
-    const ux = crossM.x - c.x, uy = crossM.y - c.y, d = Math.hypot(ux, uy) || 1; launchCross(c, ux / d, uy / d, d, 0, 0);
+    const ux = crossM.x - c.x, uy = crossM.y - c.y, d = Math.sqrt(ux * ux + uy * uy) || 1; launchCross(c, ux / d, uy / d, d, 0, 0);
   } else if (target && ((pressure > 0.66 && sPass > sCarry - 0.08) || sPass > sCarry + 0.11 || (c.carryT > 110 && sPass > -0.3))) {
-    const px = target.x - c.x, py = target.y - c.y, pm = 1 / (Math.hypot(px, py) || 1); doPass(c, px * pm, py * pm);
+    const px = target.x - c.x, py = target.y - c.y, pm = 1 / (Math.sqrt(px * px + py * py) || 1); doPass(c, px * pm, py * pm);
     if (sk < 2) { const an = (_simNext() - 0.5) * (2 - sk) * 0.10, cs = Math.cos(an), sn = Math.sin(an), vx = ball.vx; ball.vx = vx * cs - ball.vy * sn; ball.vy = vx * sn + ball.vy * cs; }
   } else if (!aheadBlocked && (behind || forwardSpace > 0.22)) {
     if (ball.carrier !== c && lastTouch && lastTouch.team === c.team && lastTouch !== c) SFX.receive(sPan(ball.x));
     ball.holder = null; ball.carrier = c; ball.h = 0; ball.vh = 0; ball.vx = c.vx; ball.vy = c.vy; lastTouch = c;
     c.aiCarrySide = 0; c.decT = Math.max(c.decT || 0, 5);
   } else if (pressure > 0.6) {
-    if (!doPass(c, inside, 0)) { const sx = goalX - ball.x, sy = H / 2 - ball.y, sm = 1 / (Math.hypot(sx, sy) || 1); kickBall(c, sx * sm, sy * sm, power, 'kick'); }
+    if (!doPass(c, inside, 0)) { const sx = goalX - ball.x, sy = H / 2 - ball.y, sm = 1 / (Math.sqrt(sx * sx + sy * sy) || 1); kickBall(c, sx * sm, sy * sm, power, 'kick'); }
   }
 }
 const _freeSpotBaseV62 = [[0, 0], [0, -50], [0, 50], [-35, 0], [35, 0], [40, -45], [40, 45]];
 const _freeSpotRunV62 = [[0, 0], [0, -50], [0, 50], [-35, 0], [35, 0], [40, -45], [40, 45], [70, 0], [90, -60], [90, 60], [0, -90], [0, 90]];
-function freeSpot(c, tx, ty, attacking, runner) {   // выбирает свободную точку без выделения массивов и с учётом карты контроля
+function freeSpot(c, tx, ty, attacking, runner, out) {   // выбирает свободную точку без выделения массивов и с учётом карты контроля
   const inside = c.team === 0 ? 1 : -1, eng = window.CowballEngine;
   const pts = runner ? _freeSpotRunV62 : _freeSpotBaseV62;
-  let best = [tx, ty], bs = -1e9;
+  const best = out || _freeSpotTmpV74;
+  best[0] = tx; best[1] = ty;
+  let bs = -1e9;
   for (let pi = 0; pi < pts.length; pi++) {
     const da = pts[pi][0], dy = pts[pi][1];
     const x = clamp(tx + da * inside, FX + CR + 16, FX + FW - CR - 16), y = clamp(ty + dy, FY + CR + 16, FY + FH - CR - 16);
-    let minMate = 999, minOpp = 999, blocked = false;
+    let minMateSq = 999 * 999, minOppSq = 999 * 999, blocked = false;
     const sx = x - ball.x, sy = y - ball.y, L2 = sx * sx + sy * sy || 1;
     for (let ci = 0; ci < cows.length; ci++) {
       const o = cows[ci];
       if (o === c || o.role === 'gk' || o.dismissed) continue;
-      const d = Math.hypot(o.x - x, o.y - y);
+      const odx = o.x - x, ody = o.y - y, d2 = odx * odx + ody * ody;
       if (o.team === c.team) {
-        if (d < minMate) minMate = d;
+        if (d2 < minMateSq) minMateSq = d2;
       } else {
-        if (d < minOpp) minOpp = d;
+        if (d2 < minOppSq) minOppSq = d2;
         if (attacking && !blocked) {
           const t = clamp(((o.x - ball.x) * sx + (o.y - ball.y) * sy) / L2, 0, 1);
-          if (t > 0.1 && t < 0.95 && Math.hypot(ball.x + sx * t - o.x, ball.y + sy * t - o.y) < 26) blocked = true;
+          if (t > 0.1 && t < 0.95) {
+            const bx = ball.x + sx * t - o.x, by = ball.y + sy * t - o.y;
+            if (bx * bx + by * by < 676) blocked = true;
+          }
         }
       }
     }
-    let s = -Math.hypot(x - tx, y - ty) * 0.015 + Math.min(120, minMate) * 0.012;
+    const dx0 = x - tx, dy0 = y - ty;
+    let s = -Math.sqrt(dx0 * dx0 + dy0 * dy0) * 0.015 + Math.min(120, Math.sqrt(minMateSq)) * 0.012;
     if (attacking) {
-      s += Math.min(110, minOpp) * 0.02 * (runner ? 1.5 : 1) + (runner ? da * 0.006 : 0);
+      s += Math.min(110, Math.sqrt(minOppSq)) * 0.02 * (runner ? 1.5 : 1) + (runner ? da * 0.006 : 0);
       if (eng) s += eng.samplePitchControl(x, y) * (c.team === 0 ? 0.16 : -0.16);
       if (blocked) s -= 1.2;
     }
@@ -5546,13 +5696,16 @@ const _aiRunOutV71 = { x: 0, y: 0 };
 const _aiRunInV71 = { x: 0, y: 0, ballX: 0, ballY: 0, goalX: 0, goalY: 0, ownGoalX: 0, homeY: 0, team: 0, role: 'fw', oppLineX: null, opponents: _dribbleOppsTmpV57, trapActive: false, pressActive: false, left: 0, right: 0, top: 0, bottom: 0 };
 function shapeTarget(c, ti, inside, ownX) {   // позиция по роли и фазе игры; пересчёт раз в ~10 кадров
   if ((c.aiT = (c.aiT || 0) - 1) > 0 && c.tgt) return c.tgt;
+  const tgtOut = c.tgt || (c.tgt = [0, 0]);
   const sk = aiBrain(c); c.aiT = 14 - 3 * sk;
   const u = c.home[0], v = c.home[1], span = (matchCfg.size === 11 ? 180 : 140) * fieldVisualScale, mine = ti.poss === c.team, def = ti.poss !== -1 && !mine;
   const eng = window.CowballEngine;
   if (mine && c.role !== 'gk' && c.role !== 'df' && cows.length >= 10 && eng && eng.tacticalWorker && c._idxV72 !== undefined) {
     const adv = eng.tacticalWorker.getAdvice(c._idxV72);
     if (adv && Number.isFinite(adv.runX) && Number.isFinite(adv.runY)) {
-      return (c.tgt = [clamp(adv.runX, FX + CR + 16, FX + FW - CR - 16), clamp(adv.runY, FY + CR + 16, FY + FH - CR - 16)]);
+      tgtOut[0] = clamp(adv.runX, FX + CR + 16, FX + FW - CR - 16);
+      tgtOut[1] = clamp(adv.runY, FY + CR + 16, FY + FH - CR - 16);
+      return tgtOut;
     }
   }
   const trapOn = c.team === 0 && (matchCfg.liveTrapT || 0) > 0;
@@ -5578,10 +5731,10 @@ function shapeTarget(c, ti, inside, ownX) {   // позиция по роли и
     _aiRunInV71.left = FX; _aiRunInV71.right = FX + FW; _aiRunInV71.top = FY; _aiRunInV71.bottom = FY + FH;
     if (mine && c.role !== 'df' && typeof aiApi.chooseOffBallRun === 'function') {
       const runPt = aiApi.chooseOffBallRun(_aiRunInV71, _aiRunOutV71);
-      if (runPt) return (c.tgt = freeSpot(c, runPt.x, runPt.y, true, c.role === 'fw'));
+      if (runPt) return freeSpot(c, runPt.x, runPt.y, true, c.role === 'fw', tgtOut);
     } else if (def && typeof aiApi.chooseDefensiveShift === 'function') {
       const shPt = aiApi.chooseDefensiveShift(_aiRunInV71, _aiRunOutV71);
-      if (shPt) return (c.tgt = freeSpot(c, shPt.x, shPt.y, false, false));
+      if (shPt) return freeSpot(c, shPt.x, shPt.y, false, false, tgtOut);
     }
   }
   const aBall = (ball.x - ownX) * inside, aBase = 30 + u * 320 + clamp(aBall - FW / 2, -210, 210) * 0.09 * (0.35 + u);
@@ -5598,17 +5751,18 @@ function shapeTarget(c, ti, inside, ownX) {   // позиция по роли и
     else if (Math.abs(v) >= 0.5) { y = H / 2 + Math.sign(v) * (H / 2 - 75); a = Math.max(a, aBall - 20); }
   }
   if (def && c.role !== 'fw') {   // опека ближайшего соперника, оставаясь между ним и своими воротами
-    let opp = null, od = 100 + 30 * sk;
+    let opp = null, odSq = (100 + 30 * sk);
+    odSq *= odSq;
     const refX = ownX + inside * a;
     for (let i = 0; i < cows.length; i++) {
       const o = cows[i];
       if (o.team === c.team || o.role === 'gk') continue;
-      const d = Math.hypot(o.x - refX, o.y - y);
-      if (d < od) { od = d; opp = o; }
+      const dx = o.x - refX, dy = o.y - y, dSq = dx * dx + dy * dy;
+      if (dSq < odSq) { odSq = dSq; opp = o; }
     }
     if (opp) { y = lerp(y, opp.y, 0.55 + 0.08 * sk); a = Math.max(30, Math.min(a, (opp.x - ownX) * inside - 25)); }
   }
-  return (c.tgt = freeSpot(c, ownX + inside * a, y, mine && c.role !== 'df', mine && c.role === 'fw'));
+  return freeSpot(c, ownX + inside * a, y, mine && c.role !== 'df', mine && c.role === 'fw', tgtOut);
 }
 function fieldAI(c, dt = 1) {
   const dIdx = _effDiffV72();
@@ -5620,17 +5774,18 @@ function fieldAI(c, dt = 1) {
   if (ball.carrier !== c) c.carryT = 0; else c.carryT = (c.carryT || 0) + dt;
   let tx, ty;
   if (!retreat && ball.carrier === c && !c.ctrl) {
-    const dd = dribbleDir(c, inside, goalX); tx = c.x + dd[0] * 90; ty = c.y + dd[1] * 90;
+    const dd = dribbleDir(c, inside, goalX, _dribDirTmpV74); tx = c.x + dd[0] * 90; ty = c.y + dd[1] * 90;
     if (dB < CR + BR + 38 && c.cd <= 0) aiAct(c, D);
   } else if (!retreat && (c.giveGoT || 0) > 0 && ti.chaser !== c) {
     // 1-2 Give-and-go sprint: burst forward into open attacking half-space channel.
     const laneY = clamp(c.home && Math.abs(c.home[1]) > 0.2 ? H / 2 + Math.sign(c.home[1]) * 110 : c.y, FY + 32, FY + FH - 32);
     const targetX = clamp(c.x + inside * 135, FX + 34, FX + FW - 34);
-    const p = freeSpot(c, targetX, laneY, true, true);
+    const p = freeSpot(c, targetX, laneY, true, true, _freeSpotTmpV74);
     tx = p[0]; ty = p[1];
   } else if (!retreat && ti.chaser === c) {
-    const [gx, gy] = wallSafeDir(ball, inside, goalX);
-    const lead = clamp(dB / Math.max(4, speed + Math.hypot(ball.vx, ball.vy)), 0, 5);
+    const [gx, gy] = wallSafeDir(ball, inside, goalX, _wallDirTmpV74);
+    const bSpd = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+    const lead = clamp(dB / Math.max(4, speed + bSpd), 0, 5);
     const pk = 0.85 + 0.32 * dIdx;
     tx = ball.x + clamp(ball.vx * lead * pk, -95, 95) - gx * 24;
     ty = ball.y + clamp(ball.vy * lead * pk, -95, 95) - gy * 24;
@@ -5640,8 +5795,8 @@ function fieldAI(c, dt = 1) {
     if (settings.crossRun && ball.crossT > 0 && ball.crossTeam === c.team && c.role !== 'df') {
       const runX = clamp(ball.x + inside * (c.role === 'fw' ? 76 : 48), FX + CR + 20, FX + FW - CR - 20);
       const runY = clamp(ball.y + (c.home[1] || 0) * 34, FY + CR + 20, FY + FH - CR - 20);
-      const p = freeSpot(c, runX, runY, true, c.role === 'fw'); tx = p[0]; ty = p[1];
-    } else if (ti.poss === c.team) { const p = freeSpot(c, ball.x + inside * 115, clamp(ball.y + (ball.y > H / 2 ? -70 : 70), FY + 40, FY + FH - 40), true); tx = p[0]; ty = p[1]; }   // открывается под пас
+      const p = freeSpot(c, runX, runY, true, c.role === 'fw', _freeSpotTmpV74); tx = p[0]; ty = p[1];
+    } else if (ti.poss === c.team) { const p = freeSpot(c, ball.x + inside * 115, clamp(ball.y + (ball.y > H / 2 ? -70 : 70), FY + 40, FY + FH - 40), true, false, _freeSpotTmpV74); tx = p[0]; ty = p[1]; }   // открывается под пас
     else if (pressBoost || ti.lostT > 0 || (aiBrain(c) >= 2 && (ball.x - ownX) * inside < 260)) { tx = ball.x - inside * 24; ty = ball.y; aiOrTackle(c, D); }   // контрпрессинг / высокий прессинг
     else { tx = ball.x - inside * 90; ty = lerp(ball.y, H / 2, 0.4); }                                                                                                    // страхует преследователя
   } else {
@@ -5654,7 +5809,8 @@ function fieldAI(c, dt = 1) {
   c.rush = (c.giveGoT || 0) > 0 || pressBoost || (ti.gainT > 0 && (c.role === 'fw' || stTeam === 'ctr'));
   const runoffX = Math.max(CR * 3, 70 * fieldVisualScale), runoffY = Math.max(CR * 3, 55 * fieldVisualScale);
   tx = clamp(tx, FX - runoffX, FX + FW + runoffX); ty = clamp(ty, FY - runoffY, FY + FH + runoffY);
-  const [dx, dy] = norm(tx - c.x, ty - c.y), k = Math.min(1, Math.hypot(tx - c.x, ty - c.y) / 20);
+  const tdx = tx - c.x, tdy = ty - c.y, tDist = Math.sqrt(tdx * tdx + tdy * tdy);
+  const invT = 1 / (tDist || 1), dx = tdx * invT, dy = tdy * invT, k = Math.min(1, tDist / 20);
   const rushMul = (c.giveGoT || 0) > 0 ? 1.18 : pressBoost ? 1.14 : c.rush ? (stTeam === 'ctr' ? 1.15 : 1.08) : 1;
   return { ix: dx * k, iy: dy * k, speed: speed * (c.recov ? 1.12 : rushMul) };
 }
@@ -5672,25 +5828,26 @@ function keeperAI(c) {
   if (ball.holder === c) return { ix: 0, iy: 0, speed: 0 };
   const p0 = !matchCfg.versus && c.team === 0 && !c.ctrl ? players[0] : null;
   if (p0 && p0.input && p0.input.gkRush && dBall(c) < 300) {
-    const [rx, ry] = norm(ball.x - c.x, ball.y - c.y);
+    const [rx, ry] = normOut(ball.x - c.x, ball.y - c.y, _normTmp0V74);
     return { ix: rx, iy: ry, speed: 2.38 * (0.94 + 0.045 * c.tdef.def) };
   }
-  const sp = Math.hypot(ball.vx, ball.vy), ballDist = Math.abs(ball.x - ownX);
+  const sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy), ballDist = Math.abs(ball.x - ownX);
   // 42: следит за мячом с небольшим запаздыванием (чем слабее вратарь, тем больше)
   if (c.trkX === undefined) { c.trkX = ball.x; c.trkY = ball.y; }
   const lag = clamp(0.30 - 0.22 * skill, 0.12, 0.28); c.trkX += (ball.x - c.trkX) * lag; c.trkY += (ball.y - c.trkY) * lag;
   // 41: стоит на дуге между центром ворот и мячом; чем дальше мяч, тем ближе к линии
-  const vx = (c.trkX - ownX) * inside, vy = c.trkY - gy, d = Math.hypot(vx, vy) || 1;
+  const vx = (c.trkX - ownX) * inside, vy = c.trkY - gy, d = Math.sqrt(vx * vx + vy * vy) || 1;
   let r = clamp(18 + d * 0.11, 22, 64);
-  let od = 999;
+  let odSq = 999 * 999;
   for (let i = 0; i < cows.length; i++) {
     const o = cows[i];
     if (o.team !== c.team && o.role !== 'gk') {
-      const d2 = Math.hypot(o.x - ball.x, o.y - ball.y);
-      if (d2 < od) od = d2;
+      const dx = o.x - ball.x, dy = o.y - ball.y, d2 = dx * dx + dy * dy;
+      if (d2 < odSq) odSq = d2;
     }
   }
-  const kd = Math.hypot(c.x - ball.x, c.y - ball.y);
+  const od = Math.sqrt(odSq);
+  const kdx = c.x - ball.x, kdy = c.y - ball.y, kd = Math.sqrt(kdx * kdx + kdy * kdy);
   if (od < 45 && ballDist > 48 && ballDist < 235 && sp < 6.5) r += clamp((235 - ballDist) * 0.24, 0, 42) * (0.45 + skill);   // 48: выход навстречу 1v1, плавно сужает угол обстрела
   let tx = ownX + inside * Math.max(14, r * vx / d), ty = clamp(gy + r * vy / d, gy - GH / 2 + 12, gy + GH / 2 - 12);
   // предсказание удара по воротам с учётом баллистики ветра и подкрутки
@@ -5720,8 +5877,8 @@ function keeperAI(c) {
   }
   // 49: не застревает и не уходит за пределы зоны
   tx = clamp(tx, Math.min(ownX + inside * 10, ownX + inside * 160), Math.max(ownX + inside * 10, ownX + inside * 160)); ty = clamp(ty, gy - GH / 2 - 40, gy + GH / 2 + 40);
-  const dxRaw = tx - c.x, dyRaw = ty - c.y, dist = Math.hypot(dxRaw, dyRaw);
-  if (Math.hypot(c.vx, c.vy) < 0.08 && dist > 14 && c.diveT <= 0) c.gkStill = (c.gkStill || 0) + 1; else c.gkStill = 0;
+  const dxRaw = tx - c.x, dyRaw = ty - c.y, dist = Math.sqrt(dxRaw * dxRaw + dyRaw * dyRaw);
+  if (c.vx * c.vx + c.vy * c.vy < 0.0064 && dist > 14 && c.diveT <= 0) c.gkStill = (c.gkStill || 0) + 1; else c.gkStill = 0;
   const invD = 1 / (dist || 1), ux = dxRaw * invD, uy = dyRaw * invD;
   if (c.gkStill > 45) { c.vx += ux * 2; c.vy += uy * 2; c.gkStill = 0; }
   const k = c.diveT > 0 ? (dist > 6 ? 1 : dist / 6) : Math.min(1, dist / 14);
@@ -5729,7 +5886,7 @@ function keeperAI(c) {
   return { ix: ux * k, iy: uy * k, speed: base * (c.getUp > 0 ? 0.45 : 1) };
 }
 function keeperTouch(c) {
-  const sp = Math.hypot(ball.vx, ball.vy), inside = c.team === 0 ? 1 : -1;
+  const sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy), inside = c.team === 0 ? 1 : -1;
   c.mSaves = (c.mSaves || 0) + 1;
   if (matchCfg && matchCfg.customMode === 'gkSurvival' && c.team === 0 && ball._gkWaveShotV72) {
     ball._gkWaveShotV72 = false;
@@ -5744,7 +5901,7 @@ function keeperTouch(c) {
   if ((ball.h || 0) < 1.4 && _simNext() < catchP) { ball.holder = c; c.hold = holdDur; c.cd = 10; SFX.glove(sPan(ball.x)); }
   else {   // реалистичное отбивание в сторону фланга / углового, уводя мяч из центра штрафной
     const side = Math.sign(ball.y - H / 2) || (_simNext() < 0.5 ? -1 : 1);
-    const [dx, dy] = norm(inside * 0.36, side * (c.diveT > 0 ? 1.48 : 1.18));
+    const [dx, dy] = normOut(inside * 0.36, side * (c.diveT > 0 ? 1.48 : 1.18), _normTmp0V74);
     const out = clamp(sp * (0.58 + wetSlip * 0.22), 5.4, 12.2);
     ball.vx = dx * out; ball.vy = dy * out; ball.vh = Math.max(ball.vh || 0, 0.06);
     c.cd = 22; c.kickAnim = 1; c.kickKind = 'kick'; c.kickLeg = 0; lastTouch = c;
@@ -5756,8 +5913,9 @@ function releaseKeeper(h) {
   for (let i = 0; i < cows.length; i++) {
     const m = cows[i];
     if (m.team !== h.team || m.role === 'gk' || m.dismissed) continue;
-    const d = Math.hypot(m.x - h.x, m.y - h.y);
-    if (d < 50 || d > 520) continue;
+    const dx = m.x - h.x, dy = m.y - h.y, d2 = dx * dx + dy * dy;
+    if (d2 < 2500 || d2 > 270400) continue;
+    const d = Math.sqrt(d2);
     const open = clamp(minOppDist(h, m.x, m.y) / 110, 0, 1);
     const fwd = clamp((m.x - h.x) * inside / 220, -0.2, 1.2);
     const lanePenalty = laneBlocked(h, h.x, h.y, m.x, m.y, CR + 12) ? 0.55 : 0;
@@ -5765,7 +5923,7 @@ function releaseKeeper(h) {
     if (sc > bs) { bs = sc; best = m; }
   }
   if (best) {
-    const rx = best.x - h.x, ry = best.y - h.y, dist = Math.hypot(rx, ry), inv = 1 / (dist || 1);
+    const rx = best.x - h.x, ry = best.y - h.y, dist = Math.sqrt(rx * rx + ry * ry), inv = 1 / (dist || 1);
     const dx = rx * inv, dy = ry * inv;
     if (!doPass(h, dx, dy, dist > 260)) kickBall(h, dx, dy, 8.8, 'pass', 0.12);
   } else {
@@ -5804,34 +5962,48 @@ function canTriggerColSfxV60(a, b, nowMs, strength) {
 }
 function collide() {
   const eb = effBR(), eng = window.CowballEngine, useGrid = !!(eng && _cowGridEntsV62.length === cows.length && cows.length);
-  if (!ball.holder && (ball.h || 0) < 1.1) {
+  const physFT = window.CowballPhysicsV47;
+  if (!ball.holder && (ball.h || 0) < 1.15) {
     const bList = useGrid ? eng.queryNearbyEntities(ball.x, ball.y, CR + eb + 18, _nearbyQueryBufV62) : null;
     const bLen = bList ? bList.length : cows.length;
     for (let bi = 0; bi < bLen; bi++) {
       if (ball.holder) break;
       const c = bList ? cows[bList[bi]] : cows[bi];
       if (!c) continue;
-      const dx = ball.x - c.x, dy = ball.y - c.y, d = Math.hypot(dx, dy), m = CR + eb + (c.role === 'gk' && c.diveT > 0 ? 9 : 0);
-      if (d < m && d > 0.001) {
+      const dx = ball.x - c.x, dy = ball.y - c.y, m = CR + eb + (c.role === 'gk' && c.diveT > 0 ? 9 : 0), d2 = dx * dx + dy * dy;
+      if (d2 < m * m && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
         if (ball.carrier && ball.carrier.team !== c.team) { ball.carrier = null; if (stats && stats.passStreak) stats.passStreak[1 - c.team] = 0; }
         const nx = dx / d, ny = dy / d; ball.x += nx * (m - d); ball.y += ny * (m - d);
         if (c.role === 'gk' && c.cd <= 0) { keeperTouch(c); return; }
-        if ((ball.h || 0) >= 0.92) { c.headAnim = 1; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.18); }
-        else if ((ball.h || 0) >= 0.35 && c.role !== 'gk' && Math.hypot(ball.vx, ball.vy) < 12.5) {
+        const bSpd2 = ball.vx * ball.vx + ball.vy * ball.vy;
+        let aerialHandled = false;
+        if ((ball.h || 0) >= 0.35 && c.role !== 'gk' && c.cd <= 0 && physFT && typeof physFT.computeAerialDeflection === 'function') {
+          const wantHead = (ball.h || 0) >= 0.86 || (c.ctrl && c.ctrl.input && (c.ctrl.input.kick || c.ctrl.input.pass)) || bSpd2 >= 144;
+          const dirX = c.ctrl && c.ctrl.input && Math.hypot(c.ctrl.input.x, c.ctrl.input.y) > 0.2 ? c.ctrl.input.x : Math.cos(c.ang);
+          const dirY = c.ctrl && c.ctrl.input && Math.hypot(c.ctrl.input.x, c.ctrl.input.y) > 0.2 ? c.ctrl.input.y : -Math.sin(c.ang);
+          const phyStat = c.utCard ? (c.utCard.phy || 70) : (68 + (((c.tdef && c.tdef.pow) || 3) - 3) * 4);
+          const ad = physFT.computeAerialDeflection(ball.vx, ball.vy, ball.vh || 0, ball.h || 0, c.vx, c.vy, dirX, dirY, wantHead, phyStat, _aerialOutV75);
+          ball.vx = ad.vx; ball.vy = ad.vy; ball.vh = ad.vh; ball.h = ad.h;
+          if (wantHead) { c.headAnim = 1; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.18); SFX.kick(0.32, sPan(ball.x)); }
+          else { c.chestAnim = 1; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.14); SFX.receive(sPan(ball.x)); }
+          aerialHandled = true;
+        } else if ((ball.h || 0) >= 0.92) { c.headAnim = 1; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.18); }
+        else if ((ball.h || 0) >= 0.35 && c.role !== 'gk' && bSpd2 < 156.25) {
           c.chestAnim = 1; ball.vh = Math.min(ball.vh || 0, 0.02); ball.h = Math.max(0.05, ball.h * 0.45);
           ball.hitSquash = Math.max(ball.hitSquash || 0, 0.14);
         } else if ((ball.h || 0) > 0.35) { c.headAnim = 1; ball.hitSquash = Math.max(ball.hitSquash || 0, 0.16); }
         const rel = (ball.vx - c.vx) * nx + (ball.vy - c.vy) * ny;
-        if (rel < 0) {
-          const physFT = window.CowballPhysicsV47;
+        if (!aerialHandled && rel < 0) {
           const cTr = _traitOfV72(c);
           if (c.role !== 'gk' && c.cd <= 0 && cTr && cTr.cleanFirstTouch) {
             ball.vx = c.vx * 0.92 + nx * 0.16; ball.vy = c.vy * 0.92 + ny * 0.16;
           } else if (c.role !== 'gk' && c.cd <= 0 && physFT && typeof physFT.computeFirstTouch === 'function') {
             const cSpr = !!(c.ctrl && c.ctrl.input && c.ctrl.input.sprint);
-            const ft = physFT.computeFirstTouch(ball.vx, ball.vy, c.vx, c.vy, Math.cos(c.ang), -Math.sin(c.ang), cSpr, c.utCard ? c.utCard.pas : 70, _firstTouchV70);
+            const ftSkill = c.utCard ? Math.round((c.utCard.dri || 70) * 0.6 + (c.utCard.pas || 70) * 0.4) : (70 + (((c.tdef && c.tdef.spd) || 3) - 3) * 3);
+            const ft = physFT.computeFirstTouch(ball.vx, ball.vy, c.vx, c.vy, Math.cos(c.ang), -Math.sin(c.ang), cSpr, ftSkill, _firstTouchV70);
             ball.vx = ft.vx + nx * 0.18; ball.vy = ft.vy + ny * 0.18;
-          } else if (!c.ctrl && c.role !== 'gk' && c.cd <= 0 && Math.hypot(ball.vx - c.vx, ball.vy - c.vy) < 11) {
+          } else if (!c.ctrl && c.role !== 'gk' && c.cd <= 0 && (ball.vx - c.vx) * (ball.vx - c.vx) + (ball.vy - c.vy) * (ball.vy - c.vy) < 121) {
             ball.vx += (c.vx - ball.vx) * 0.6 + nx * 0.25; ball.vy += (c.vy - ball.vy) * 0.6 + ny * 0.25;
           } else {
             const restitution = c.role === 'gk' ? 0.5 : 0.06;
@@ -5846,92 +6018,72 @@ function collide() {
   }
   const nowColMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const cRad = CR * 2 + 4;
+  const mCow = CR * 2, mCowSq = mCow * mCow;
+  const handleBodyPair = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+    if (d2 >= mCowSq || d2 <= 1e-6) return;
+    const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny, relSpd = Math.sqrt(rvx * rvx + rvy * rvy);
+    const ma = 0.85 + ((a.tdef && a.tdef.pow) || 3) * 0.07 + (((a.utCard && a.utCard.phy) || 70) - 70) * 0.0022;
+    const mb = 0.85 + ((b.tdef && b.tdef.pow) || 3) * 0.07 + (((b.utCard && b.utCard.phy) || 70) - 70) * 0.0022;
+    let colImpact = computeBodyImpactV60(vn, relSpd);
+    if (physFT && typeof physFT.resolveBodyDuel === 'function') {
+      const duel = physFT.resolveBodyDuel(a.vx, a.vy, ma, b.vx, b.vy, mb, nx, ny, a.shieldT > 0, b.shieldT > 0, _bodyDuelOutV75);
+      colImpact = duel.impact;
+      if (vn < 0) {
+        a.vx += duel.impAx; a.vy += duel.impAy;
+        b.vx += duel.impBx; b.vy += duel.impBy;
+      }
+      if (colImpact > 0.42) {
+        const aTr = _traitOfV72(a), bTr = _traitOfV72(b);
+        const aResist = aTr && aTr.tackleResist < 1 ? (_simNext() > aTr.tackleResist) : false;
+        const bResist = bTr && bTr.tackleResist < 1 ? (_simNext() > bTr.tackleResist) : false;
+        if (!aResist && duel.stumbleA > 0.36 && !(a.ragT > 6) && a.role !== 'gk') {
+          const hitA = clamp(Math.round(14 + duel.stumbleA * 14), 14, 28);
+          const ca = Math.cos(a.ang), sa = Math.sin(a.ang);
+          a.ragT = hitA; a.ragMax = hitA; a.ragDirX = -(nx * ca - ny * sa); a.ragDirZ = -(nx * sa + ny * ca);
+          a.cd = Math.max(a.cd || 0, 14); if (ball.carrier === a) ball.carrier = null;
+        }
+        if (!bResist && duel.stumbleB > 0.36 && !(b.ragT > 6) && b.role !== 'gk') {
+          const hitB = clamp(Math.round(14 + duel.stumbleB * 14), 14, 28);
+          const cb = Math.cos(b.ang), sb = Math.sin(b.ang);
+          b.ragT = hitB; b.ragMax = hitB; b.ragDirX = nx * cb - ny * sb; b.ragDirZ = nx * sb + ny * cb;
+          b.cd = Math.max(b.cd || 0, 14); if (ball.carrier === b) ball.carrier = null;
+        }
+      }
+    } else if (vn < 0) {
+      const invSum = 1 / (ma + mb);
+      const imp = -1.24 * vn;
+      a.vx -= imp * mb * invSum * nx; a.vy -= imp * mb * invSum * ny;
+      b.vx += imp * ma * invSum * nx; b.vy += imp * ma * invSum * ny;
+    }
+    if (colImpact > 0 && !(a.stum > 0.2) && !(b.stum > 0.2)) {
+      a.stum = b.stum = 1;
+      if (canTriggerColSfxV60(a, b, nowColMs, colImpact)) SFX.bodyHit(sPan((a.x + b.x) * 0.5), colImpact);
+      if (effParts() && colImpact > 0.22) { scatterGrass(a, 2, 0.04); scatterGrass(b, 2, 0.04); }
+    }
+    const p = (mCow - d) * 0.52; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+  };
   for (let i = 0; i < cows.length; i++) {
     const a = cows[i];
     if (useGrid) {
       const nList = eng.queryNearbyEntities(a.x, a.y, cRad, _nearbyQueryBufV62);
-      for (let ni = 0; ni < nList.length; ni++) {
-        const j = nList[ni];
-        if (j <= i) continue;
-        const b = cows[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = CR * 2;
-        if (d < m && d > 0.001) {
-          const nx = dx / d, ny = dy / d, rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny, relSpd = Math.hypot(rvx, rvy);
-          const colImpact = computeBodyImpactV60(vn, relSpd);
-          if (colImpact > 0 && !(a.stum > 0.2) && !(b.stum > 0.2)) {
-            a.stum = b.stum = 1;
-            if (canTriggerColSfxV60(a, b, nowColMs, colImpact)) SFX.bodyHit(sPan((a.x + b.x) * 0.5), colImpact);
-            if (effParts() && colImpact > 0.22) { scatterGrass(a, 2, 0.04); scatterGrass(b, 2, 0.04); }
-          }
-          if (vn < 0) {
-            const ma = 0.85 + ((a.tdef && a.tdef.pow) || 3) * 0.07, mb = 0.85 + ((b.tdef && b.tdef.pow) || 3) * 0.07, invSum = 1 / (ma + mb);
-            const imp = -1.24 * vn;
-            a.vx -= imp * mb * invSum * nx; a.vy -= imp * mb * invSum * ny;
-            b.vx += imp * ma * invSum * nx; b.vy += imp * ma * invSum * ny;
-            if (colImpact > 0.42) {
-              const hitT = clamp(Math.round(16 + colImpact * 15), 16, 28);
-              const aTr = _traitOfV72(a), bTr = _traitOfV72(b);
-              const aResist = aTr && aTr.tackleResist < 1 ? (_simNext() > aTr.tackleResist) : false;
-              const bResist = bTr && bTr.tackleResist < 1 ? (_simNext() > bTr.tackleResist) : false;
-              const aRag = !aResist && (ma <= mb || colImpact > 0.68), bRag = !bResist && (mb < ma || colImpact > 0.68);
-              if (aRag && !(a.ragT > 6) && a.role !== 'gk') {
-                const ca = Math.cos(a.ang), sa = Math.sin(a.ang);
-                a.ragT = hitT; a.ragMax = hitT; a.ragDirX = -(nx * ca - ny * sa); a.ragDirZ = -(nx * sa + ny * ca);
-                a.cd = Math.max(a.cd || 0, 14); if (ball.carrier === a) ball.carrier = null;
-              }
-              if (bRag && !(b.ragT > 6) && b.role !== 'gk') {
-                const cb = Math.cos(b.ang), sb = Math.sin(b.ang);
-                b.ragT = hitT; b.ragMax = hitT; b.ragDirX = nx * cb - ny * sb; b.ragDirZ = nx * sb + ny * cb;
-                b.cd = Math.max(b.cd || 0, 14); if (ball.carrier === b) ball.carrier = null;
-              }
-            }
-          }
-          const p = (m - d) * 0.52; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
-        }
-      }
+      for (let ni = 0; ni < nList.length; ni++) { const j = nList[ni]; if (j > i) handleBodyPair(a, cows[j]); }
     } else {
-      for (let j = i + 1; j < cows.length; j++) {
-        const b = cows[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = CR * 2;
-        if (d < m && d > 0.001) {
-          const nx = dx / d, ny = dy / d, rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny, relSpd = Math.hypot(rvx, rvy);
-          const colImpact = computeBodyImpactV60(vn, relSpd);
-          if (colImpact > 0 && !(a.stum > 0.2) && !(b.stum > 0.2)) {
-            a.stum = b.stum = 1;
-            if (canTriggerColSfxV60(a, b, nowColMs, colImpact)) SFX.bodyHit(sPan((a.x + b.x) * 0.5), colImpact);
-            if (effParts() && colImpact > 0.22) { scatterGrass(a, 2, 0.04); scatterGrass(b, 2, 0.04); }
-          }
-          if (vn < 0) {
-            const ma = 0.85 + ((a.tdef && a.tdef.pow) || 3) * 0.07, mb = 0.85 + ((b.tdef && b.tdef.pow) || 3) * 0.07, invSum = 1 / (ma + mb);
-            const imp = -1.24 * vn;
-            a.vx -= imp * mb * invSum * nx; a.vy -= imp * mb * invSum * ny;
-            b.vx += imp * ma * invSum * nx; b.vy += imp * ma * invSum * ny;
-            if (colImpact > 0.42) {
-              const hitT = clamp(Math.round(16 + colImpact * 15), 16, 28);
-              const aTr = _traitOfV72(a), bTr = _traitOfV72(b);
-              const aResist = aTr && aTr.tackleResist < 1 ? (_simNext() > aTr.tackleResist) : false;
-              const bResist = bTr && bTr.tackleResist < 1 ? (_simNext() > bTr.tackleResist) : false;
-              const aRag = !aResist && (ma <= mb || colImpact > 0.68), bRag = !bResist && (mb < ma || colImpact > 0.68);
-              if (aRag && !(a.ragT > 6) && a.role !== 'gk') {
-                const ca = Math.cos(a.ang), sa = Math.sin(a.ang);
-                a.ragT = hitT; a.ragMax = hitT; a.ragDirX = -(nx * ca - ny * sa); a.ragDirZ = -(nx * sa + ny * ca);
-                a.cd = Math.max(a.cd || 0, 14); if (ball.carrier === a) ball.carrier = null;
-              }
-              if (bRag && !(b.ragT > 6) && b.role !== 'gk') {
-                const cb = Math.cos(b.ang), sb = Math.sin(b.ang);
-                b.ragT = hitT; b.ragMax = hitT; b.ragDirX = nx * cb - ny * sb; b.ragDirZ = nx * sb + ny * cb;
-                b.cd = Math.max(b.cd || 0, 14); if (ball.carrier === b) ball.carrier = null;
-              }
-            }
-          }
-          const p = (m - d) * 0.52; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
-        }
-      }
+      for (let j = i + 1; j < cows.length; j++) handleBodyPair(a, cows[j]);
     }
   }
 }
 function popBall() {
-  const sx = ball.x < W / 2 ? 1 : -1, sy = ball.y < H / 2 ? 1 : -1, [dx, dy] = norm(sx + (_simNext() - 0.5) * 0.4, sy * 0.8 + (_simNext() - 0.5) * 0.4);
+  const sx = ball.x < W / 2 ? 1 : -1, sy = ball.y < H / 2 ? 1 : -1, [dx, dy] = normOut(sx + (_simNext() - 0.5) * 0.4, sy * 0.8 + (_simNext() - 0.5) * 0.4, _normTmp0V74);
   ball.vx = dx * 7.5; ball.vy = dy * 7.5; ballStuck = 0;
-  cows.forEach(c => { if (Math.hypot(c.x - ball.x, c.y - ball.y) < 120) { const [ax, ay] = norm(c.x - ball.x, c.y - ball.y); c.vx += ax * 3; c.vy += ay * 3; if (!c.ctrl) c.wait = 80; } });
+  for (let i = 0; i < cows.length; i++) {
+    const c = cows[i], cx = c.x - ball.x, cy = c.y - ball.y;
+    if (cx * cx + cy * cy < 14400) {
+      const [ax, ay] = normOut(cx, cy, _normTmp1V74);
+      c.vx += ax * 3; c.vy += ay * 3;
+      if (!c.ctrl) c.wait = 80;
+    }
+  }
   SFX.kick(0.4, 0); say('corner');
 }
 function hitGoalFrameV57(gi, intensity = 1) {
@@ -6049,11 +6201,14 @@ function cowballCheckOutV24(prevX=ball.x,prevY=ball.y) {
   return true;
 }
 const _physDribV63 = { x: 0, y: 0 }, _physSpinV63 = { vx: 0, vy: 0, spin: 0 }, _physWindV63 = { vx: 0, vy: 0 }, _physVelV63 = { vx: 0, vy: 0 };
-const _dribStV67 = { cowX: 0, cowY: 0, cowVx: 0, cowVy: 0, cowAng: 0, phase: 0, ballX: 0, ballY: 0, ballVx: 0, ballVy: 0, inputX: 0, inputY: 0, reach: 26 };
+const _dribStV67 = { cowX: 0, cowY: 0, cowVx: 0, cowVy: 0, cowAng: 0, phase: 0, ballX: 0, ballY: 0, ballVx: 0, ballVy: 0, inputX: 0, inputY: 0, reach: 26, sprinting: false };
 const _dribOutV67 = { x: 0, y: 0, vx: 0, vy: 0, sharpCut: false };
 const _ballDynV70 = { vx: 0, vy: 0, h: 0, vh: 0, spin: 0, topspin: 0, bounced: 0 };
 const _firstTouchV70 = { vx: 0, vy: 0, knockDist: 0, cleanTrap: true };
-const _surfV70 = { wetness: 0, snow: false };
+const _surfV70 = { wetness: 0, snow: false, agile: false, jockey: false };
+const _bodyDuelOutV75 = { impAx: 0, impAy: 0, impBx: 0, impBy: 0, stumbleA: 0, stumbleB: 0, impact: 0 };
+const _aerialOutV75 = { vx: 0, vy: 0, vh: 0, h: 0, mode: 'chest' };
+const _postOutV75 = { vx: 0, vy: 0, curve: 0, hitSpeed: 0 };
 function updateBall(dt) {
   const outPrevX = ball.x, outPrevY = ball.y;
   if (ball.crossT > 0) { ball.crossT = Math.max(0, ball.crossT - dt); if (ball.crossT === 0) ball.crossTeam = -1; }
@@ -6063,13 +6218,13 @@ function updateBall(dt) {
     if (!c.ctrl) {
       if (c.freeze > 0 || c.ragT > 6) ball.carrier = null;
       else {
-        const goalX = c.team === 0 ? FX + FW : FX, [gx, gy] = norm(goalX - c.x, H / 2 - c.y), [mx, my] = norm(c.vx, c.vy);
-        const [dx, dy] = norm(gx * 0.28 + mx * 0.72, gy * 0.28 + my * 0.72);
+        const goalX = c.team === 0 ? FX + FW : FX, [gx, gy] = normOut(goalX - c.x, H / 2 - c.y, _normTmp0V74), [mx, my] = normOut(c.vx, c.vy, _normTmp1V74);
+        const [dx, dy] = normOut(gx * 0.28 + mx * 0.72, gy * 0.28 + my * 0.72, _normTmp0V74);
         if (physD && typeof physD.stepRealisticDribble === 'function') {
           _dribStV67.cowX = c.x; _dribStV67.cowY = c.y; _dribStV67.cowVx = c.vx; _dribStV67.cowVy = c.vy;
           _dribStV67.cowAng = c.ang; _dribStV67.phase = c.phase || 0;
           _dribStV67.ballX = ball.x; _dribStV67.ballY = ball.y; _dribStV67.ballVx = ball.vx; _dribStV67.ballVy = ball.vy;
-          _dribStV67.inputX = dx; _dribStV67.inputY = dy; _dribStV67.reach = CR + BR + 5;
+          _dribStV67.inputX = dx; _dribStV67.inputY = dy; _dribStV67.reach = CR + BR + 5; _dribStV67.sprinting = false;
           physD.stepRealisticDribble(_dribStV67, dt, _dribOutV67);
           ball.x = _dribOutV67.x; ball.y = _dribOutV67.y; ball.vx = _dribOutV67.vx; ball.vy = _dribOutV67.vy;
         } else {
@@ -6083,21 +6238,22 @@ function updateBall(dt) {
         return;
       }
     } else {
-      const m = inp ? Math.hypot(inp.x, inp.y) : 0;
+      const m = inp ? Math.sqrt(inp.x * inp.x + inp.y * inp.y) : 0;
       const magMul = settings.mutMagnet ? 1.55 : 1;
-      const stayCradle = m <= 0.16 && !inp.kick && c.ragT <= 6 && (ball.h || 0) <= 0.9 && dBall(c) <= (CR + BR + 24) * magMul && Math.hypot(c.vx, c.vy) < 2.2;
+      const stayCradle = m <= 0.16 && !inp.kick && c.ragT <= 6 && (ball.h || 0) <= 0.9 && dBall(c) <= (CR + BR + 24) * magMul && c.vx * c.vx + c.vy * c.vy < 4.84;
       if (!inp || (!stayCradle && m <= 0.16) || inp.kick || c.ragT > 6 || (ball.h || 0) > 0.9 || dBall(c) > (CR + BR + 58) * magMul) {
         ball.carrier = null;
       } else {
-        const sprD = !!(inp.sprint && c.ctrl && c.ctrl.stamina > 0.05);
-        const wantReach = CR + BR + (c.shieldT > 0 ? -1 : sprD ? 10 : 3);
+        const agileD = (c.agileT || 0) > 0;
+        const sprD = !agileD && !!(inp.sprint && c.ctrl && c.ctrl.stamina > 0.05);
+        const wantReach = CR + BR + (c.shieldT > 0 ? -1 : agileD ? 1 : sprD ? 10 : 3);
         const dirInX = (c.shieldT > 0 || stayCradle) ? Math.cos(c.ang) : inp.x;
         const dirInY = (c.shieldT > 0 || stayCradle) ? -Math.sin(c.ang) : inp.y;
         if (physD && typeof physD.stepRealisticDribble === 'function') {
           _dribStV67.cowX = c.x; _dribStV67.cowY = c.y; _dribStV67.cowVx = c.vx; _dribStV67.cowVy = c.vy;
           _dribStV67.cowAng = c.ang; _dribStV67.phase = c.phase || 0;
           _dribStV67.ballX = ball.x; _dribStV67.ballY = ball.y; _dribStV67.ballVx = ball.vx; _dribStV67.ballVy = ball.vy;
-          _dribStV67.inputX = dirInX; _dribStV67.inputY = dirInY; _dribStV67.reach = wantReach;
+          _dribStV67.inputX = dirInX; _dribStV67.inputY = dirInY; _dribStV67.reach = wantReach; _dribStV67.sprinting = sprD;
           physD.stepRealisticDribble(_dribStV67, dt, _dribOutV67);
           ball.x = _dribOutV67.x; ball.y = _dribOutV67.y;
           ball.vx = _dribOutV67.vx; ball.vy = _dribOutV67.vy;
@@ -6175,7 +6331,7 @@ function updateBall(dt) {
       if (bd.bounced > 0.08) checkWaterOrWearStepV68(wx(ball.x), wz(ball.y), 0, 0.44, 0.44, clamp(bd.bounced * 0.12, 0, 0.10), clamp(bd.bounced * 0.20, 0, 0.18), 0.45, clamp(0.8 + bd.bounced * 1.4, 0.7, 1.8), bd.bounced > 0.14);
       if (bd.bounced > 0.1) { SFX.bounce(sPan(ball.x), bd.bounced); if (effParts()) for (let i = 0; i < 3; i++) grassPool.spawn(wx(ball.x), 0.1, wz(ball.y), (_fxRandV72() - 0.5) * 0.06, 0.04 + _fxRandV72() * 0.03, (_fxRandV72() - 0.5) * 0.06, GRASS_COLS[(_fxRandV72() * 4) | 0], 20); }
     }
-    const spG = Math.hypot(ball.vx, ball.vy);
+    const spG = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
     if ((ball.h || 0) <= 0.15 && spG > 0.05) {
       const isSnowB = wNowB === 'snow' || settings.stadium === 'winter';
       const dirtRate = (wNowB === 'rain' || wetNowB > 0.4) ? 0.00055 : isSnowB ? -0.0008 : 0.00024;
@@ -6187,7 +6343,7 @@ function updateBall(dt) {
       }
     }
   } else {
-    const sp0 = Math.hypot(ball.vx, ball.vy);
+    const sp0 = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
     if (sp0 > 0) {
       const air = (ball.h || 0) > 0.02;
       const ns = air
@@ -6210,7 +6366,7 @@ function updateBall(dt) {
         ? physDyn.applyBallSpin(ball.vx, ball.vy, ball.curve, dt, _physSpinV63) : null;
       if (spun) { ball.vx = spun.vx; ball.vy = spun.vy; ball.curve = spun.spin; }
       else {
-        const cvx = ball.vx, cvy = ball.vy, speed = Math.hypot(cvx, cvy);
+        const cvx = ball.vx, cvy = ball.vy, speed = Math.sqrt(cvx * cvx + cvy * cvy);
         ball.vx = cvx - cvy / speed * ball.curve * dt; ball.vy = cvy + cvx / speed * ball.curve * dt;
         ball.curve *= Math.pow(0.985, dt);
       }
@@ -6238,17 +6394,32 @@ function updateBall(dt) {
     }
   }
   const ballMax = (ball.fire > 0 ? 26 : 23.5) * (_mutTurboOnV72() ? 1.24 : 1);
-  const sp = Math.hypot(ball.vx, ball.vy); if (sp > ballMax) { ball.vx *= ballMax / sp; ball.vy *= ballMax / sp; }
+  const sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy); if (sp > ballMax) { ball.vx *= ballMax / sp; ball.vy *= ballMax / sp; }
   if (ball.fire > 0) ball.fire -= dt; if (ball.onTarget > 0) ball.onTarget -= dt;
   const nx = Math.min(ball.x - FX, FX + FW - ball.x), ny = Math.min(ball.y - FY, FY + FH - ball.y);
   const cornerPin = nx < 62 && ny < 62 && sp < 3.2, wallPin = Math.min(nx, ny) < 26 && sp < 1.4;
   if (cornerPin || wallPin) ballStuck += dt * (cornerPin ? 1 : 0.7); else ballStuck = Math.max(0, ballStuck - dt * 3);
   if (ballStuck > 55) popBall();
   if ((ball.h || 0) < 2.4 + BRW) {
-    const eb = effBR();
+    const eb = effBR(), mr = eb + 3, mrSq = mr * mr;
+    const physP = window.CowballPhysicsV47;
     for (let s = 0; s < 4; s++) {   // штанги — круглые препятствия; мяч над стойкой проходит свободно
-      const px = s & 1 ? FX + FW : FX, py = H / 2 + (s & 2 ? GH / 2 : -GH / 2), ddx = ball.x - px, ddy = ball.y - py, dd = Math.hypot(ddx, ddy), mr = eb + 3;
-      if (dd < mr && dd > 0.001) { const nx = ddx / dd, ny = ddy / dd, vn = ball.vx * nx + ball.vy * ny; ball.x = px + nx * mr; ball.y = py + ny * mr; if (vn < 0) { ball.vx -= 1.8 * vn * nx; ball.vy -= 1.8 * vn * ny; const hitSpd = Math.hypot(ball.vx, ball.vy); wallPost(hitSpd); hitGoalFrameV57(s & 1, clamp(hitSpd / 14, 0.5, 1.3)); } }
+      const px = s & 1 ? FX + FW : FX, py = H / 2 + (s & 2 ? GH / 2 : -GH / 2), ddx = ball.x - px, ddy = ball.y - py, ddSq = ddx * ddx + ddy * ddy;
+      if (ddSq < mrSq && ddSq > 1e-6) {
+        const dd = Math.sqrt(ddSq), nx = ddx / dd, ny = ddy / dd, vn = ball.vx * nx + ball.vy * ny;
+        ball.x = px + nx * mr; ball.y = py + ny * mr;
+        if (vn < 0) {
+          if (physP && typeof physP.deflectOffCylindricalPost === 'function') {
+            const dp = physP.deflectOffCylindricalPost(ball.vx, ball.vy, ball.curve || 0, nx, ny, _postOutV75);
+            ball.vx = dp.vx; ball.vy = dp.vy; ball.curve = dp.curve;
+            wallPost(dp.hitSpeed); hitGoalFrameV57(s & 1, clamp(dp.hitSpeed / 14, 0.5, 1.3));
+          } else {
+            ball.vx -= 1.8 * vn * nx; ball.vy -= 1.8 * vn * ny;
+            const hitSpd = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+            wallPost(hitSpd); hitGoalFrameV57(s & 1, clamp(hitSpd / 14, 0.5, 1.3));
+          }
+        }
+      }
     }
   }
   if (cowballCheckOutV24(outPrevX, outPrevY)) return;
@@ -6276,11 +6447,13 @@ function updateCow(c, dt) {
   if (c.ragT > 0) c.ragT = Math.max(0, c.ragT - dt);
   if (c._cutFxT > 0) c._cutFxT = Math.max(0, c._cutFxT - dt);
   if (c.shieldT > 0) c.shieldT = Math.max(0, c.shieldT - dt);
+  if (c.jockeyT > 0) c.jockeyT = Math.max(0, c.jockeyT - dt);
+  if (c.agileT > 0) c.agileT = Math.max(0, c.agileT - dt);
   if (c.giveGoT > 0) c.giveGoT = Math.max(0, c.giveGoT - dt);
   if (c.pivotT > 0) c.pivotT = Math.max(0, c.pivotT - dt);
   if (c.hold > 0 && ball.holder !== c) c.hold = 0;
   const hold = ball.holder === c;
-  // Shared, dt-stable movement model: weather/surface traction, braking and tighter low-speed turns.
+  // Shared, dt-stable movement model: weather/surface traction, agile R1 cuts, jockeying, braking and tighter low-speed turns.
   const cowMoveScale = 0.80 * (_mutTurboOnV72() ? 1.24 : 1) * (c.ragT > (c.ragMax || 26) * 0.45 ? 0.18 : 1);
   const targetVx = hold ? 0 : ctl.ix * ctl.speed * cowMoveScale;
   const targetVy = hold ? 0 : ctl.iy * ctl.speed * cowMoveScale;
@@ -6288,6 +6461,8 @@ function updateCow(c, dt) {
   if (physMv && typeof physMv.moveVelocitySurface === 'function') {
     _surfV70.wetness = grassShaderUniformsV61 ? grassShaderUniformsV61.uWetness.value : 0;
     _surfV70.snow = (curEnv && curEnv.weather === 'snow') || settings.stadium === 'winter';
+    _surfV70.agile = (c.agileT || 0) > 0;
+    _surfV70.jockey = (c.jockeyT || 0) > 0;
     const nextV = physMv.moveVelocitySurface(c.vx, c.vy, targetVx, targetVy, _surfV70, dt, _physVelV63);
     c.vx = nextV.vx; c.vy = nextV.vy;
   } else if (physMv && typeof physMv.moveVelocity === 'function') {
@@ -6306,7 +6481,7 @@ function updateCow(c, dt) {
   }
   if (state === 'play' && c.ctrl) {
     c.stepSfxT = (c.stepSfxT || 0) - dt;
-    const footSpeed = Math.hypot(c.vx, c.vy);
+    const footSpeed = Math.sqrt(c.vx * c.vx + c.vy * c.vy);
     if (footSpeed > 1.25 && c.stepSfxT <= 0) { SFX.footstep(sPan(c.x), footSpeed > 2.5 ? 1 : 0.55); c.stepSfxT = footSpeed > 2.5 ? 15 : 20; }
   } else c.stepSfxT = 0;
 }
@@ -6321,7 +6496,7 @@ function collectPickup(c, p) {
   pickups.splice(pickups.indexOf(p), 1); pickupMeshes[p.type].visible = false; stats.pick[c.team]++; SFX.pick();
   if (p.type === 'hay') { c.speedBoost = 480; say('hay', true); }
   else if (p.type === 'milk') { c.milk = 1; c.milkT = 900; say('milk', true); }
-  else { cows.forEach(o => { if (o.team !== c.team && o.role !== 'gk') o.freeze = 150; }); SFX.bell(); say('bell', true); }
+  else { for (let i = 0; i < cows.length; i++) { const o = cows[i]; if (o.team !== c.team && o.role !== 'gk') o.freeze = 150; } SFX.bell(); say('bell', true); }
 }
 function updatePickups(dt) {
   if (!settings.power || (matchCfg && (matchCfg.customMode === 'foottennis' || matchCfg.customMode === 'gkSurvival'))) return;
@@ -6329,7 +6504,7 @@ function updatePickups(dt) {
   for (let pi = pickups.length - 1; pi >= 0; pi--) {
     const p = pickups[pi]; if (!p) continue;
     p.t += dt; const m = pickupMeshes[p.type]; m.position.set(wx(p.x), 0.9 + Math.sin(p.t * 0.08) * 0.12, wz(p.y)); m.rotation.y = p.t * 0.04;
-    for (let ci = 0; ci < cows.length; ci++) { const c = cows[ci]; if (c.role !== 'gk' && Math.hypot(c.x - p.x, c.y - p.y) < 34) { collectPickup(c, p); break; } }
+    for (let ci = 0; ci < cows.length; ci++) { const c = cows[ci], dx = c.x - p.x, dy = c.y - p.y; if (c.role !== 'gk' && dx * dx + dy * dy < 1156) { collectPickup(c, p); break; } }
   }
 }
 let chipTxt = '';
@@ -6434,80 +6609,36 @@ function snapshotRecV62(maxLast) {
   const count = maxLast ? Math.min(_recCountV62, maxLast) : _recCountV62;
   const out = new Array(count);
   const start = (_recHeadV62 - count + REC_CAP_V62 * 2) % REC_CAP_V62;
-  for (let i = 0; i < count; i++) out[i] = _recRingV62[(start + i) % REC_CAP_V62];
+  for (let i = 0; i < count; i++) {
+    const slot = _recRingV62[(start + i) % REC_CAP_V62];
+    out[i] = slot ? slot.slice() : slot;
+  }
   return out;
 }
 function recordFrame() {
   if ((recTick++ & 1) !== 0) return;
-  const f = new Float32Array(cows.length * 5 + 5); let i = 0;
+  const needLen = cows.length * 5 + 5;
+  let f = _recRingV62[_recHeadV62];
+  if (!f || f.length !== needLen) {
+    f = new Float32Array(needLen);
+    _recRingV62[_recHeadV62] = f;
+  }
+  let i = 0;
   for (let ci = 0; ci < cows.length; ci++) { const c = cows[ci]; f[i++] = c.x; f[i++] = c.y; f[i++] = c.vx; f[i++] = c.vy; f[i++] = c.ang; }
   f[i++] = ball.x; f[i++] = ball.y; f[i++] = ball.vx; f[i++] = ball.vy; f[i++] = ball.h || 0;
-  _recRingV62[_recHeadV62] = f;
   _recHeadV62 = (_recHeadV62 + 1) % REC_CAP_V62;
   if (_recCountV62 < REC_CAP_V62) _recCountV62++;
 }
 function encodeReplayCode(frames) {
   const src = Array.isArray(frames) && frames.length >= 4 ? frames : snapshotRecV62(58);
-  if (!src || src.length < 4 || !src[0]) return '';
-  const nCows = Math.max(0, Math.floor((src[0].length - 5) / 5));
-  const step = src.length > 60 ? 2 : 1;
-  const packed = [];
-  for (let fi = 0; fi < src.length; fi += step) {
-    const f = src[fi];
-    if (!f || f.length < nCows * 5 + 5) continue;
-    const row = new Array(nCows * 3 + 3);
-    let o = 0;
-    for (let ci = 0; ci < nCows; ci++) {
-      const base = ci * 5;
-      row[o++] = Math.round(f[base] * 10);
-      row[o++] = Math.round(f[base + 1] * 10);
-      row[o++] = Math.round(f[base + 4] * 100);
-    }
-    const bk = nCows * 5;
-    row[o++] = Math.round(f[bk] * 10);
-    row[o++] = Math.round(f[bk + 1] * 10);
-    row[o++] = Math.round((f[bk + 4] || 0) * 100);
-    packed.push(row);
-  }
-  if (packed.length < 2) return '';
-  try {
-    const json = JSON.stringify({ v: 1, n: nCows, f: packed });
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return 'CBREP1:' + btoa(bin);
-  } catch (_) { return ''; }
+  const mod = window.CowballModules && window.CowballModules.replay;
+  if (mod && typeof mod.encodeReplayCode === 'function') return mod.encodeReplayCode(src);
+  return '';
 }
 function decodeReplayCode(code) {
-  if (typeof code !== 'string') return null;
-  const trimmed = code.trim();
-  if (!trimmed.startsWith('CBREP1:')) return null;
-  try {
-    const bin = atob(trimmed.slice(7));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const data = JSON.parse(new TextDecoder().decode(bytes));
-    if (!data || data.v !== 1 || !Array.isArray(data.f) || data.f.length < 2) return null;
-    const nCows = Math.max(2, Math.min(22, Number(data.n) || 10));
-    const frames = [];
-    for (let fi = 0; fi < data.f.length; fi++) {
-      const row = data.f[fi];
-      if (!Array.isArray(row) || row.length < nCows * 3 + 3) continue;
-      const prev = fi > 0 ? data.f[fi - 1] : row;
-      const arr = new Float32Array(nCows * 5 + 5);
-      let k = 0, o = 0;
-      for (let ci = 0; ci < nCows; ci++) {
-        const x = row[o] / 10, y = row[o + 1] / 10, ang = row[o + 2] / 100;
-        const px = prev[o] / 10, py = prev[o + 1] / 10;
-        arr[k++] = x; arr[k++] = y; arr[k++] = x - px; arr[k++] = y - py; arr[k++] = ang;
-        o += 3;
-      }
-      const bx = row[o] / 10, by = row[o + 1] / 10, bh = row[o + 2] / 100;
-      arr[k++] = bx; arr[k++] = by; arr[k++] = bx - prev[o] / 10; arr[k++] = by - prev[o + 1] / 10; arr[k++] = bh;
-      frames.push(arr);
-    }
-    return frames.length >= 2 ? { n: nCows, frames } : null;
-  } catch (_) { return null; }
+  const mod = window.CowballModules && window.CowballModules.replay;
+  if (mod && typeof mod.decodeReplayCode === 'function') return mod.decodeReplayCode(code);
+  return null;
 }
 function getLastReplayCode() {
   return encodeReplayCode(lastReplayFramesV72 || replayFrames || snapshotRecV62(58));
@@ -7045,7 +7176,7 @@ function cowAnimExtra(c, spd, dt) {   // надстройка над базов�
   if (c.headAnim > 0) c.headAnim = Math.max(0, c.headAnim - 0.08 * dt);
   if (c.chestAnim > 0) c.chestAnim = Math.max(0, c.chestAnim - 0.07 * dt);
   const sk = c.skid || 0, ta = c.tackleAnim || 0, ha = c.headAnim || 0, ca = c.chestAnim || 0, piv = clamp((c.pivotT || 0) / 14, 0, 1), drib = ball.carrier === c && state === 'play';
-  const jockey = state === 'play' && ball.carrier && ball.carrier.team !== c.team && c.role !== 'gk' && spd < 1.6 && dBall(c) < 95;
+  const jockey = (c.jockeyT || 0) > 0 || (state === 'play' && ball.carrier && ball.carrier.team !== c.team && c.role !== 'gk' && spd < 1.6 && dBall(c) < 95);
   for (let i = 0; i < c.legs.length; i++) {
     const lg = c.legs[i];
     if (sk > 0 && i < 2) lg.rotation.z += 0.42 * sk;
@@ -7056,7 +7187,7 @@ function cowAnimExtra(c, spd, dt) {   // надстройка над базов�
   c.lift += bn * 0.018 * run + bn * 0.015 * spr - (jockey ? 0.05 : 0) - ta * 0.12;
   c.hd += Math.sin(ph * 2) * 0.07 * run - 0.09 * spr - (drib ? 0.05 : 0) - Math.sin(ha * Math.PI) * 0.45 + Math.sin(ca * Math.PI) * 0.18;
   c.body.rotation.z += -0.08 * spr + 0.18 * sk - 0.42 * ta - (jockey ? 0.06 : 0) - Math.sin(ca * Math.PI) * 0.24 - (c.shieldT > 0 ? 0.12 : 0);
-  c.body.rotation.x += (drib ? Math.sin(ph) * 0.06 : 0) + (piv > 0 ? Math.sin(piv * Math.PI) * 0.22 : 0) + (spd < 0.12 ? Math.sin(clock * 0.03 + (c.lk || 0)) * 0.015 : 0);
+  c.body.rotation.x += (drib ? Math.sin(ph) * ((c.agileT || 0) > 0 ? 0.095 : 0.06) : 0) + (piv > 0 ? Math.sin(piv * Math.PI) * 0.22 : 0) + (spd < 0.12 ? Math.sin(clock * 0.03 + (c.lk || 0)) * 0.015 : 0);
   c.body.rotation.y = 0; c.hopY = Math.max(Math.sin(ha * Math.PI) * 0.34, Math.sin(ca * Math.PI) * 0.12);
   if (state === 'goal' && c === celeb) {
     const v = (c.celebrationV15 !== undefined ? c.celebrationV15 : (score[0] + score[1]) % 8);
@@ -7295,6 +7426,14 @@ function syncScene(dt) {
     updateTrail(dt);
     const bsp = Math.hypot(ball.vx, ball.vy) * S * dt;
     if (bsp > 0.0005) { axTmp.set(ball.vy, 0, -ball.vx).normalize(); qTmp.setFromAxisAngle(axTmp, bsp / (BRW * bMulV57)); ballMesh.quaternion.premultiply(qTmp); }
+    const bCurveSpin = (ball.curve || 0) * 6.8 * dt;
+    if (Math.abs(bCurveSpin) > 0.0005) { axTmp.set(0, 1, 0); qTmp.setFromAxisAngle(axTmp, bCurveSpin); ballMesh.quaternion.premultiply(qTmp); }
+    const bTopSpin = (ball.topspin || 0) * 5.2 * dt;
+    if (Math.abs(bTopSpin) > 0.0005 && bsp > 0.0005) { axTmp.set(ball.vy, 0, -ball.vx).normalize(); qTmp.setFromAxisAngle(axTmp, bTopSpin); ballMesh.quaternion.premultiply(qTmp); }
+    const bCurveSpin = (ball.curve || 0) * 6.8 * dt;
+    if (Math.abs(bCurveSpin) > 0.0005) { axTmp.set(0, 1, 0); qTmp.setFromAxisAngle(axTmp, bCurveSpin); ballMesh.quaternion.premultiply(qTmp); }
+    const bTopSpin = (ball.topspin || 0) * 5.2 * dt;
+    if (Math.abs(bTopSpin) > 0.0005 && bsp > 0.0005) { axTmp.set(ball.vy, 0, -ball.vx).normalize(); qTmp.setFromAxisAngle(axTmp, bTopSpin); ballMesh.quaternion.premultiply(qTmp); }
     for (let fi = 0; fi < goalFramesV57.length; fi++) {
       const f = goalFramesV57[fi];
       if (f.hitT > 0) {
@@ -7344,7 +7483,7 @@ function syncScene(dt) {
   const focusGZ = state === 'menu' ? 0 : (state === 'goal' && celeb ? wz(celeb.y) : lerp(bZ, camLook.z, 0.45));
   {
     const aArr = grassShaderUniformsV61.uActorPos.value;
-    const maxSlots = Math.min(8, aArr.length);
+    const maxSlots = Math.min(16, aArr.length);
     const focusAX = state === 'menu' ? 0 : focusGX, focusAZ = state === 'menu' ? 0 : focusGZ;
     const dists = _nearActorDistV73;
     for (let j = 0; j < aArr.length; j++) { dists[j] = 1e9; aArr[j].set(999, 0, 999, 0); }
@@ -7387,22 +7526,24 @@ function syncScene(dt) {
   }
   if (!frozen && _cornerFlagsV61 && !opaqueMenuV57 && !settings.powerSave && Math.abs(clock - _lastFlagTickV61) >= 1) {
     _lastFlagTickV61 = clock;
-    const tSec = clock * 0.0167, wxv = matchWindV56.x || 0, wyv = matchWindV56.y || 0, spd = Math.hypot(wxv, wyv);
+    const tSec = clock * 0.0167, wxv = matchWindV56.x || 0, wyv = matchWindV56.y || 0, spd = Math.sqrt(wxv * wxv + wyv * wyv);
     const amp = 0.09 + Math.min(0.24, spd * 0.045), freq = 3.6 + Math.min(3.4, spd * 0.65);
     const dm = _cornerFlagsV61.dummy, bases = _cornerFlagsV61.bases, fm = _cornerFlagsV61.mesh, pm = _cornerFlagsV61.polesMesh;
     const stepDt = Math.min(dt, 2.5);
     for (let i = 0; i < bases.length; i++) {
       const b = bases[i], wAng = spd > 0.15 ? Math.atan2(-wyv, wxv) : b.baseYaw, ph = tSec * freq + i * 1.37;
-      const bdX = bX - b.px, bdZ = bZ - b.pz, bDist = Math.hypot(bdX, bdZ);
-      if (bDist < 0.55 && (ball.h || 0) < 1.35) {
+      const bdX = bX - b.px, bdZ = bZ - b.pz, bDist2 = bdX * bdX + bdZ * bdZ;
+      if (bDist2 < 0.3025 && (ball.h || 0) < 1.35) {
+        const bDist = Math.sqrt(bDist2);
         const push = (0.55 - bDist) * 0.28 / Math.max(bDist, 0.04);
         b.vx -= bdX * push; b.vz -= bdZ * push;
       }
       for (let ci = 0; ci < cows.length; ci++) {
         const cw = cows[ci];
         if (!cw || cw.dismissed) continue;
-        const cx = wx(cw.x) - b.px, cz = wz(cw.y) - b.pz, cDist = Math.hypot(cx, cz);
-        if (cDist < 0.90) {
+        const cx = wx(cw.x) - b.px, cz = wz(cw.y) - b.pz, cDist2 = cx * cx + cz * cz;
+        if (cDist2 < 0.81) {
+          const cDist = Math.sqrt(cDist2);
           const push = (0.90 - cDist) * 0.22 / Math.max(cDist, 0.05);
           b.vx -= cx * push; b.vz -= cz * push;
         }
@@ -7568,8 +7709,18 @@ function syncScene(dt) {
       const res = engCull.evaluateSectorsBatch(idx, camera.position.x, camera.position.z, _camDirV62.x, _camDirV62.z, cosHalfFov, maxDist, _sectorBoxesV62, _frustumV62, _sectorVisV62, _sectorLodV62);
       culled = res.culledCount;
       for (let si = 0; si < _stadiumSectorsV62.length; si++) {
-        const item = _stadiumSectorsV62[si], nextVis = res.vis[si] === 1;
-        if (item && item.mesh && item.mesh.visible !== nextVis) item.mesh.visible = nextVis;
+        const item = _stadiumSectorsV62[si];
+        if (!item || !item.mesh) continue;
+        const nextLod = res.lod[si];
+        const nextVis = res.vis[si] === 1 && !(item.id === 'trees-c2' && nextLod >= 2);
+        if (item.mesh.visible !== nextVis) item.mesh.visible = nextVis;
+        if (nextVis && item.lodDetails && nextLod !== item._lastLodV74) {
+          item._lastLodV74 = nextLod;
+          for (let li = 0; li < item.lodDetails.length; li++) {
+            const ch = item.lodDetails[li];
+            ch.visible = nextLod <= ch.userData.cbLodMax;
+          }
+        }
       }
     }
     _culledSectorsCountV62 = culled;
@@ -8128,8 +8279,8 @@ function renderHome() {
 
   const visibleTiles = _homeTabV72 === 'all' ? allTiles : allTiles.filter(t => t.cat === _homeTabV72);
   let h = '';
-  visibleTiles.forEach(t => {
-    h += `<button class="mi${t.pri ? ' pri' : ''}${t.wide ? ' wide' : ''}" data-a="${t.a}"${t.start ? ' data-start="true"' : ''}><span>${t.title}</span><small>${t.sub}</small></button>`;
+  visibleTiles.forEach((t, idx) => {
+    h += `<button class="mi${t.pri ? ' pri' : ''}${t.wide ? ' wide' : ''}" style="--i:${idx}" data-a="${t.a}"${t.start ? ' data-start="true"' : ''}><span>${t.title}</span><small>${t.sub}</small></button>`;
   });
   $('tiles').innerHTML = h;
   renderHomeWinsBarV72();
@@ -8683,10 +8834,10 @@ const featureStyle = document.createElement('style');
 featureStyle.textContent = `
 #cbFeatureModal{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));background:rgba(9,11,15,.84)}
 #cbFeatureModal.hide{display:none!important}#cbFeatureModal .cbFeaturePanel{width:min(760px,100%);max-height:94%;overflow:auto;touch-action:pan-y;border:1px solid rgba(255,255,255,.1);border-top:2px solid var(--acc);border-radius:12px;padding:18px;background:#181b22;box-shadow:0 24px 60px rgba(0,0,0,.68);color:var(--txt);animation:cb46In .22s cubic-bezier(.16,1,.3,1) both}
-#cbFeatureModal h2{margin:0 0 8px;font-size:clamp(22px,4.5vw,30px);font-weight:800;letter-spacing:-.02em}#cbFeatureModal .cbFeatureClose{float:right;min-width:40px;min-height:40px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#111318;font-size:22px}
+#cbFeatureModal h2{margin:0;font-size:clamp(20px,4.2vw,28px);font-weight:800;letter-spacing:-.02em}#cbFeatureModal .cbFeatureHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.08)}#cbFeatureModal .cbFeatureClose{flex:none;min-width:40px;min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#111318;color:#f8fafc;font-size:22px;display:grid;place-items:center;cursor:pointer}
 #cbFeatureModal .cbFeatureGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:10px 0}
 #cbFeatureModal .cbFeatureCard{border:1px solid rgba(255,255,255,.085);border-radius:10px;padding:10px;background:#111318;min-width:0}
-#cbFeatureModal button{min-height:42px}#cbFeatureModal .mi{width:100%;justify-content:center;margin:3px 0;white-space:normal;padding:8px 12px}
+#cbFeatureModal button{min-height:40px}#cbFeatureModal .mi{justify-content:center;margin:3px 0;white-space:normal;padding:8px 12px}#cbFeatureModal #cbFeatureContent>.mi,#cbFeatureModal .cbCareerMainAction{width:100%}
 #cbFeatureModal label{display:block;margin:12px 0 6px;font-weight:700}#cbFeatureModal input[type=range]{width:100%;min-height:34px;accent-color:var(--acc)}#cbFeatureModal input[type=color],#cbFeatureModal select,#cbFeatureModal input[type=text]{width:100%;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.12);padding:7px;background:#111318;color:#f8fafc}
 #cbFeatureModal .cbFeatureStat{font-size:13px;color:var(--mut);line-height:1.45}#cbFeatureModal .cbBadge{font-size:28px;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:10px;background:#1e222b}
 html[data-access=large] .mi,html[data-access=large] .tabs button,html[data-access=large] .tc,html[data-access=large] .tbtn{min-height:52px;font-size:1.08em}html[data-access=large] #tbtns{transform:scale(1.12);transform-origin:bottom right}
@@ -8708,7 +8859,7 @@ function cbEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
 function cbLocalDate(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function cbOpenModal(kind,title,body,closeAllowed=true){
   featureModalState={kind}; let host=$('cbFeatureModal'); if(!host){host=document.createElement('div');host.id='cbFeatureModal';document.body.appendChild(host);}
-  host.classList.remove('hide'); host.innerHTML=`<div class="cbFeaturePanel" role="dialog" aria-modal="true"><button class="cbFeatureClose" data-a="featureClose" aria-label="Закрыть" ${closeAllowed?'':'style="display:none"'}>×</button><h2>${title}</h2><div id="cbFeatureContent">${body}</div></div>`;
+  host.classList.remove('hide'); host.innerHTML=`<div class="cbFeaturePanel" role="dialog" aria-modal="true"><div class="cbFeatureHead"><h2>${title}</h2><button class="cbFeatureClose" data-a="featureClose" aria-label="Закрыть" ${closeAllowed?'':'style="display:none"'}>×</button></div><div id="cbFeatureContent">${body}</div></div>`;
   const first=host.querySelector('button:not([disabled])'); if(first) first.focus({preventScroll:true});
 }
 function cbCloseModal(){const k=featureModalState&&featureModalState.kind;featureModalState=null;const host=$('cbFeatureModal');if(host){host.classList.add('hide');host.innerHTML='';}if(k==='photo')photoModeState.active=false;}
@@ -8952,28 +9103,8 @@ document.addEventListener('input',e=>{const type=e.target&&e.target.dataset&&e.t
 const UTX_LANGS={ru:'Русский',en:'English',fr:'Français',es:'Español',tr:'Türkçe',az:'Azərbaycanca'};
 const UTX_LOCALES={ru:'ru-RU',en:'en-GB',fr:'fr-FR',es:'es-ES',tr:'tr-TR',az:'az-AZ'};
 const UTX_ROWS=[
-['Настройки','Settings','Paramètres','Ajustes','Ayarlar','Parametrlər'],['Готово','Done','Terminé','Listo','Bitti','Hazır'],['Игровой процесс','Gameplay','Jeu','Jugabilidad','Oynanış','Oyun prosesi'],['Графика','Graphics','Graphismes','Gráficos','Grafikler','Qrafika'],['Производительность','Performance','Performances','Rendimiento','Performans','Performans'],['Камера','Camera','Caméra','Cámara','Kamera','Kamera'],['Звук','Audio','Son','Sonido','Ses','Səs'],['Управление','Controls','Commandes','Controles','Kontroller','İdarəetmə'],['Навесы','Crosses','Centres','Centros','Ortalar','Asmalar'],['Язык','Language','Langue','Idioma','Dil','Dil'],['Мой клуб','My Club','Mon club','Mi club','Kulübüm','Klubum'],['Состав','Squad','Équipe','Plantilla','Kadro','Heyət'],['Игроки','Players','Joueurs','Jugadores','Oyuncular','Oyunçular'],['Паки','Packs','Packs','Sobres','Paketler','Paketlər'],['Рынок','Market','Marché','Mercado','Pazar','Bazar'],['Задания','Objectives','Objectifs','Objetivos','Görevler','Tapşırıqlar'],['Режимы','Modes','Modes','Modos','Modlar','Rejimlər'],['Статистика','Statistics','Statistiques','Estadísticas','İstatistikler','Statistika'],['Монеты','Coins','Pièces','Monedas','Madeni para','Sikkələr'],['Уровень клуба','Club level','Niveau du club','Nivel del club','Kulüp seviyesi','Klub səviyyəsi'],['Химия','Chemistry','Collectif','Química','Kimya','Kimya'],['Сохранить','Save','Enregistrer','Guardar','Kaydet','Yadda saxla'],['Поиск игрока…','Search players…','Rechercher…','Buscar jugadores…','Oyuncu ara…','Oyunçu axtar…'],['Все позиции','All positions','Tous les postes','Todas las posiciones','Tüm pozisyonlar','Bütün mövqelər'],['Любая редкость','Any rarity','Toutes raretés','Cualquier rareza','Tüm nadirlikler','İstənilən nadirlik'],['Сортировать по рейтингу','Sort by rating','Trier par note','Ordenar por valoración','Puana göre sırala','Reytinqə görə sırala'],['По редкости','By rarity','Par rareté','Por rareza','Nadirliğe göre','Nadirliyə görə'],['Бронза','Bronze','Bronze','Bronce','Bronz','Bürünc'],['Серебро','Silver','Argent','Plata','Gümüş','Gümüş'],['Золото','Gold','Or','Oro','Altın','Qızıl'],['Особая','Special','Spéciale','Especial','Özel','Xüsusi'],['Открыть пак','Open pack','Ouvrir le pack','Abrir sobre','Paket aç','Paketi aç'],['Открыть пак','Open pack','Ouvrir le pack','Abrir sobre','Paket aç','Paketi aç'],['Купить','Buy','Acheter','Comprar','Satın al','Al'],['Продать','Sell','Vendre','Vender','Sat','Sat'],['Быстро','Quick sell','Vente rapide','Venta rápida','Hızlı sat','Tez sat'],['Купить сейчас','Buy now','Acheter maintenant','Comprar ahora','Hemen al','İndi al'],['Ставка','Bid','Enchérir','Pujar','Teklif ver','Təklif et'],['Мои предложения','My bids & listings','Mes offres','Mis ofertas','Tekliflerim','Təkliflərim'],['Истекающие','Expiring soon','Bientôt expirés','Por finalizar','Süresi dolanlar','Bitmək üzrə'],['История сделок','Trade history','Historique','Historial','İşlem geçmişi','Əməliyyat tarixçəsi'],['Купить','Buy','Acheter','Comprar','Satın al','Al'],['Продать игроков','List players','Vendre des joueurs','Vender jugadores','Oyuncu sat','Oyunçu sat'],['Выставить на рынок','List on market','Mettre en vente','Poner en venta','Pazara koy','Bazara çıxar'],['Снять с продажи','Cancel listing','Retirer l’annonce','Retirar anuncio','İlandan kaldır','Satışdan çıxar'],['Стартовая цена','Starting price','Prix de départ','Precio inicial','Başlangıç fiyatı','Başlanğıc qiymət'],['Купить сейчас','Buy now','Acheter maintenant','Comprar ahora','Hemen al','İndi al'],['Длительность','Duration','Durée','Duración','Süre','Müddət'],['1 час','1 hour','1 heure','1 hora','1 saat','1 saat'],['6 часов','6 hours','6 heures','6 horas','6 saat','6 saat'],['24 часа','24 hours','24 heures','24 horas','24 saat','24 saat'],['Фильтры','Filters','Filtres','Filtros','Filtreler','Filtrlər'],['Позиция','Position','Poste','Posición','Pozisyon','Mövqe'],['Рейтинг от','Rating min','Note min.','Valoración mín.','Min puan','Min reytinq'],['Цена до','Max price','Prix max.','Precio máx.','Maks. fiyat','Maks. qiymət'],['Редкость','Rarity','Rareté','Rareza','Nadirlik','Nadirlik'],['Страна','Country','Pays','País','Ülke','Ölkə'],['Клуб','Club','Club','Club','Kulüp','Klub'],['Сортировка','Sort','Tri','Ordenar','Sırala','Sırala'],['По цене','By price','Par prix','Por precio','Fiyata göre','Qiymətə görə'],['Сначала новые','Newest','Plus récents','Más nuevos','En yeni','Ən yenilər'],['Мои лоты','My listings','Mes ventes','Mis anuncios','İlanlarım','Elanlarım'],['Ничего не найдено','No results','Aucun résultat','Sin resultados','Sonuç yok','Nəticə yoxdur'],['Пусто','Empty','Vide','Vacío','Boş','Boşdur'],['Название клуба','Club name','Nom du club','Nombre del club','Kulüp adı','Klubun adı'],['Основная форма','Home kit','Tenue domicile','Uniforme local','İç saha forması','Ev forması'],['Гостевая форма','Away kit','Tenue extérieure','Uniforme visitante','Deplasman forması','Səfər forması'],['Рисунок майки','Shirt pattern','Motif du maillot','Diseño de camiseta','Forma deseni','Forma naxışı'],['Однотонная','Solid','Uni','Lisa','Düz','Sadə'],['Кольца','Hoops','Cercles','Aros','Halkalı','Halqalar'],['Полосы','Stripes','Rayures','Rayas','Çizgili','Zolaqlar'],['Половинки','Half and half','Moitié-moitié','Mitades','İki renkli','İki rəngli'],['Перевязь','Sash','Bande diagonale','Banda diagonal','Çapraz bant','Çarpaz zolaq'],['Щит','Shield','Écu','Escudo','Kalkan','Qalxan'],['Круг','Circle','Cercle','Círculo','Daire','Dairə'],['Звезда','Star','Étoile','Estrella','Yıldız','Ulduz'],['Шестиугольник','Hexagon','Hexagone','Hexágono','Altıgen','Altıbucaqlı'],['Эмблема клуба','Club crest','Écusson du club','Escudo del club','Kulüp arması','Klub emblemi'],['Авто-состав','Auto squad','Équipe auto','Plantilla automática','Otomatik kadro','Avtomatik heyət'],['Сбросить прогресс клуба…','Reset club progress…','Réinitialiser le club…','Restablecer club…','Kulüp ilerlemesini sıfırla…','Klub irəliləyişini sıfırla…'],['Локальный трансферный рынок','Local transfer market','Marché local','Mercado local','Yerel transfer pazarı','Yerli transfer bazarı'],['Налог при продаже: 5%','5% sale tax','Taxe de vente : 5 %','Impuesto de venta: 5 %','Satış vergisi: %5','Satış vergisi: 5%'],['Награды достижений','Achievement rewards','Récompenses','Recompensas','Başarım ödülleri','Nailiyyət mükafatları'],['Ежедневная награда','Daily reward','Récompense quotidienne','Recompensa diaria','Günlük ödül','Gündəlik mükafat'],['Забрать дневную награду','Claim daily reward','Réclamer la récompense','Cobrar recompensa diaria','Günlük ödülü al','Gündəlik mükafatı götür'],['Сегодня получено','Claimed today','Déjà reçu','Recibida hoy','Bugün alındı','Bu gün alınıb'],['Схема','Formation','Formation','Formación','Diziliş','Düzülüş'],['Запас','Bench','Remplaçants','Suplentes','Yedekler','Ehtiyatlar'],['Покупка','Purchase','Achat','Compra','Alış','Alış'],['Продажа','Sale','Vente','Venta','Satış','Satış'],['Трансферы','Transfers','Transferts','Traspasos','Transferler','Transferlər'],['Текущая ставка','Current bid','Offre actuelle','Puja actual','Güncel teklif','Cari təklif'],['Истекает','Expires','Expire','Finaliza','Bitiş','Bitir'],['Продавец','Seller','Vendeur','Vendedor','Satıcı','Satıcı'],['Налог 5%','5% tax','Taxe 5 %','Impuesto 5 %','%5 vergi','5% vergi'],['Из коллекции','From collection','De la collection','De la colección','Koleksiyondan','Kolleksiyadan'],['Вернуть игрока в клуб','Return player to club','Rendre au club','Devolver al club','Oyuncuyu kulübe döndür','Oyunçunu kluba qaytar'],['Не хватает монет','Not enough coins','Pièces insuffisantes','No tienes monedas','Yetersiz bakiye','Kifayət qədər sikkə yoxdur'],['Активна','Active','Active','Activa','Aktif','Aktiv'],['Все клубы','All clubs','Tous les clubs','Todos los clubes','Tüm kulüpler','Bütün klublar'],['Все страны','All countries','Tous les pays','Todos los países','Tüm ülkeler','Bütün ölkələr'],['Выиграна','Won','Gagnée','Ganada','Kazanıldı','Qazanıldı'],['Выставляй игроков на 1, 6 или 24 часа. При продаже удерживается налог 5%. Игрок из стартового состава требует подтверждения и будет заменён.','List players for 1, 6 or 24 hours. A 5% tax applies to sales. Listing a starter requires confirmation and replaces them.','Mettez les joueurs en vente pendant 1, 6 ou 24 heures. Taxe de 5 %. Un titulaire nécessite une confirmation et sera remplacé.','Publica jugadores durante 1, 6 o 24 horas. Se aplica un impuesto del 5 %. Un titular requiere confirmación y será reemplazado.','Oyuncuları 1, 6 veya 24 saatliğine listele. Satışta %5 vergi alınır. İlk 11 oyuncusu için onay gerekir ve oyuncu değiştirilir.','Oyunçuları 1, 6 və ya 24 saatlıq satışa çıxar. Satışdan 5% vergi tutulur. Start heyətindəki oyunçu üçün təsdiq lazımdır və əvəz olunacaq.'],['Завершена','Finished','Terminée','Finalizada','Tamamlandı','Tamamlandı'],['Игрок в стартовом составе: потребуется подтверждение','Player is in the starting lineup; confirmation required','Le joueur est titulaire ; confirmation requise','El jugador está en el once; se requiere confirmación','Oyuncu ilk 11’de; onay gerekir','Oyunçu start heyətindədir; təsdiq tələb olunur'],['Игрок стоит в стартовом составе. Убрать его из состава и выставить на продажу?','This player is in the starting lineup. Remove them from the squad and list them?','Ce joueur est titulaire. Le retirer de l’équipe et le mettre en vente ?','Este jugador está en el once. ¿Quitarlo de la plantilla y ponerlo a la venta?','Bu oyuncu ilk 11’de. Kadrodan çıkarıp satışa koyulsun mu?','Bu oyunçu start heyətindədir. Heyətdən çıxarılsın və satışa qoyulsun?'],['Изменения формы применяются к следующим матчам Ultimate Team.','Kit changes apply to your next Ultimate Team matches.','Les changements de tenue s’appliquent aux prochains matchs Ultimate Team.','Los cambios de equipación se aplican a los próximos partidos de Ultimate Team.','Forma değişiklikleri sonraki Ultimate Team maçlarına uygulanır.','Forma dəyişiklikləri növbəti Ultimate Team matçlarına tətbiq olunur.'],['История пока пуста','No history yet','Aucun historique','Todavía no hay historial','Henüz geçmiş yok','Tarixçə hələ boşdur'],['Мои ставки','My bids','Mes enchères','Mis pujas','Tekliflerim','Təkliflərim'],['Найдено','Found','Trouvés','Encontrados','Bulundu','Tapıldı'],['Нет доступных игроков','No players available','Aucun joueur disponible','No hay jugadores disponibles','Kullanılabilir oyuncu yok','Əlçatan oyunçu yoxdur'],['Нет лотов, которые истекают в ближайшие 15 минут','No lots expiring in the next 15 minutes','Aucune annonce n’expire dans les 15 prochaines minutes','No hay lotes que venzan en 15 minutos','Önümüzdeki 15 dakikada bitecek ilan yok','Növbəti 15 dəqiqədə bitən lot yoxdur'],['Обновить предложения','Refresh listings','Actualiser les annonces','Actualizar ofertas','İlanları yenile','Təklifləri yenilə'],['Отмена','Cancel','Annuler','Cancelar','İptal','Ləğv et'],['Пак открыт!','Pack opened!','Pack ouvert !','¡Sobre abierto!','Paket açıldı!','Paket açıldı!'],['Повтор превращён в монеты','Duplicate converted to coins','Doublon converti en pièces','Duplicado convertido en monedas','Tekrar kartı paraya dönüştürüldü','Təkrar kart sikkələrə çevrildi'],['Повысить ставку','Raise bid','Augmenter l’offre','Subir puja','Teklifi yükselt','Təklifi artır'],['Пока нет ставок','No bids yet','Aucune enchère','Aún no hay pujas','Henüz teklif yok','Hələ təklif yoxdur'],['Сбросить фильтры','Clear filters','Effacer les filtres','Borrar filtros','Filtreleri temizle','Filtrləri sıfırla'],['Следующий значок','Next emblem','Emblème suivant','Siguiente emblema','Sonraki amblem','Növbəti emblem'],['Сначала высокий рейтинг','Highest rating first','Meilleure note d’abord','Mayor valoración primero','Önce yüksek puan','Əvvəl yüksək reytinq'],['Снять карточку с продажи и вернуть её в коллекцию?','Cancel this listing and return the card to your collection?','Retirer cette annonce et rendre la carte à la collection ?','¿Retirar el anuncio y devolver la carta a la colección?','İlan iptal edilip kart koleksiyona dönsün mü?','Elan ləğv edilsin və kart kolleksiyaya qaytarılsın?'],['Срок лота истёк.','The listing has expired.','L’annonce a expiré.','El lote ha caducado.','İlanın süresi doldu.','Lotun vaxtı bitib.'],['Цена покупки должна быть не ниже стартовой.','Buy-now price must be at least the starting price.','Le prix d’achat immédiat doit être supérieur au prix de départ.','El precio de compra inmediata no puede ser inferior al inicial.','Hemen al fiyatı başlangıç fiyatından düşük olamaz.','İndi al qiyməti başlanğıc qiymətindən aşağı ola bilməz.'],['Это ваш собственный лот.','This is your own listing.','C’est votre propre annonce.','Este es tu propio lote.','Bu sizin kendi ilanınız.','Bu sizin öz lotunuzdur.'],['Повтор','Duplicate','Doublon','Duplicado','Tekrar','Təkrar'],['Рынок','Market','Marché','Mercado','Pazar','Bazar'],['Все страны','All countries','Tous les pays','Todos los países','Tüm ülkeler','Bütün ölkələr'],['Показать все','Show all','Tout afficher','Mostrar todo','Tümünü göster','Hamısını göstər'],['Сезонные цели','Season objectives','Objectifs de saison','Objetivos de temporada','Sezon hedefleri','Mövsüm hədəfləri'],['Текущая ставка','Current bid','Enchère actuelle','Puja actual','Mevcut teklif','Cari təklif'],['Общий клуб','Club','Club','Club','Kulüp','Klub'],['Нет игроков','No players','Aucun joueur','No hay jugadores','Oyuncu yok','Oyunçu yoxdur'],['Дивизион','Division','Division','División','Lig','Divizion'],['Развитие клуба','Club development','Développement du club','Desarrollo del club','Kulüp gelişimi','Klubun inkişafı'],['Прогресс','Progress','Progression','Progreso','İlerleme','İrəliləyiş'],['Матчи','Matches','Matchs','Partidos','Maçlar','Matçlar'],['Победы','Wins','Victoires','Victorias','Galibiyet','Qələbələr'],['Ничьи','Draws','Nuls','Empates','Beraberlik','Heç-heçə'],['Поражения','Losses','Défaites','Derrotas','Mağlubiyet','Məğlubiyyətlər'],['Голы','Goals','Buts','Goles','Goller','Qollar'],['Забито','Scored','Marqués','A favor','Atılan','Vurulan'],['Пропущено','Conceded','Encaissés','En contra','Yenilen','Buraxılan'],['Паков открыто','Packs opened','Packs ouverts','Sobres abiertos','Açılan paket','Açılmış paket'],['Рекорд рейтинга','Best rating','Meilleure note','Mejor valoración','En yüksek puan','Ən yaxşı reytinq'],['Развитие клуба','Club development','Développement du club','Desarrollo del club','Kulüp gelişimi','Klubun inkişafı'],['Каждый завершённый матч приносит монеты и опыт. Карточки улучшают скорость, удар и передачи состава в режиме Ultimate Team.','Every completed match grants coins and XP. Player cards improve squad speed, shooting and passing in Ultimate Team.','Chaque match terminé rapporte des pièces et de l’EXP. Les cartes améliorent la vitesse, les tirs et les passes.','Cada partido terminado otorga monedas y XP. Las cartas mejoran velocidad, disparo y pase.','Her tamamlanan maç jeton ve XP kazandırır. Kartlar hız, şut ve pası geliştirir.','Hər tamamlanan matç sikkə və XP qazandırır. Kartlar sürəti, zərbəni və ötürməni artırır.'],['Товарищеский матч','Friendly match','Match amical','Partido amistoso','Dostluk maçı','Yoldaşlıq matçı'],['Матч дивизиона','Division match','Match de division','Partido de división','Lig maçı','Divizion matçı'],['Дивизионы','Divisions','Divisions','Divisiones','Ligler','Divizionlar'],['Игровые режимы','Game modes','Modes de jeu','Modos de juego','Oyun modları','Oyun rejimləri'],['Серия кубка','Cup run','Parcours de coupe','Racha de copa','Kupa serisi','Kubok seriyası'],['Трофеи кубка','Cup trophies','Trophées de coupe','Trofeos de copa','Kupa kupaları','Kubok mükafatları'],['Достижения','Achievements','Succès','Logros','Başarımlar','Nailiyyətlər'],['Открыто','Unlocked','Débloqué','Desbloqueado','Açıldı','Açılıb'],['Не открыто','Locked','Verrouillé','Bloqueado','Kilitli','Kilidlənib'],['Коллекция','Collection','Collection','Colección','Koleksiyon','Kolleksiya'],['карточек','cards','cartes','cartas','kart','kart'],['Нажми «Авто-состав», чтобы распределить игроков по позициям.','Press “Auto squad” to assign players to positions.','Appuyez sur « Équipe auto » pour attribuer les postes.','Pulsa «Plantilla automática» para asignar posiciones.','Pozisyonları dağıtmak için “Otomatik kadro”ya bas.','Mövqeləri bölüşdürmək üçün “Avtomatik heyət”ə bas.'],['Вероятности опубликованы до открытия. Выбор редкости случаен внутри указанных шансов; карточка обязательно добавляется в коллекцию.','Odds are shown before opening. Rarity is random within the listed chances; duplicate cards convert to coins.','Les probabilités sont affichées avant ouverture. La rareté est aléatoire selon ces chances ; les doublons sont convertis en pièces.','Las probabilidades se muestran antes de abrir. La rareza es aleatoria; los duplicados se convierten en monedas.','Olasılıklar açmadan önce gösterilir. Nadirlik belirtilen oranlara göre rastgele; tekrarlar jetona dönüşür.','Ehtimallar açılışdan əvvəl göstərilir. Nadirlik elan olunan şanslara görə təsadüfidir; təkrarlar sikkəyə çevrilir.'],['Задания и награды','Objectives and rewards','Objectifs et récompenses','Objetivos y recompensas','Görevler ve ödüller','Tapşırıqlar və mükafatlar'],['Задания обновляются ежедневно и еженедельно. Прогресс сохраняется локально.','Objectives refresh daily and weekly. Progress is saved locally.','Les objectifs sont actualisés chaque jour et chaque semaine. La progression est locale.','Los objetivos se actualizan a diario y semanalmente. El progreso se guarda localmente.','Görevler günlük ve haftalık yenilenir. İlerleme yerel olarak kaydedilir.','Tapşırıqlar gündəlik və həftəlik yenilənir. İrəliləyiş cihazda saxlanır.'],['Получено','Claimed','Récupéré','Recibido','Alındı','Götürülüb'],['Забрать награду','Claim reward','Réclamer','Reclamar recompensa','Ödülü al','Mükafatı götür'],['Выполни задание','Complete objective','Terminer l’objectif','Completa el objetivo','Görevi tamamla','Tapşırığı tamamla'],['Все страны','All countries','Tous les pays','Todos los países','Tüm ülkeler','Bütün ölkələr'],['Сначала высокий рейтинг','Highest rating first','Meilleure note d’abord','Mayor valoración primero','Önce yüksek puan','Əvvəl yüksək reytinq'],['Новый','New','Nouveau','Nuevo','Yeni','Yeni'],['Пусто','Empty','Vide','Vacío','Boş','Boşdur'],['История открытий паков','Pack opening history','Historique des packs','Historial de sobres','Paket açma geçmişi','Paket açılış tarixçəsi'],['Повтор · конвертировано в монеты','Duplicate · converted to coins','Doublon · converti en pièces','Duplicado · convertido en monedas','Tekrar · paraya dönüştürüldü','Təkrar · sikkəyə çevrildi'],['Уникальная карточка добавлена','Unique card added','Carte unique ajoutée','Carta única añadida','Benzersiz kart eklendi','Unikal kart əlavə edildi'],['Рейтинг состава','Squad rating','Note de l’équipe','Valoración de plantilla','Kadro puanı','Heyət reytinqi'],['Связи по лиге','League links','Liens de ligue','Vínculos de liga','Lig bağlantıları','Liqa əlaqələri']
+ ['Настройки','Settings','Paramètres','Ajustes','Ayarlar','Parametrlər'],['Готово','Done','Terminé','Listo','Bitti','Hazır'],['Язык','Language','Langue','Idioma','Dil','Dil'],['Вкл','On','Activé','Activado','Açık','Açıq'],['Выкл','Off','Désactivé','Desactivado','Kapalı','Söndürülüb'],['СИНИЕ','BLUES','BLEUS','AZULES','MAVİLER','MAVİLƏR'],['КРАСНЫЕ','REDS','ROUGES','ROJOS','KIRMIZILAR','QIRMIZILAR'],['ВПЕРЁД!','GO!','ALLEZ !','¡VAMOS!','HADİ!','İRƏLİ!'],['Полное время','Full Time','Fin du match','Final del partido','Maç sonu','Matçın sonu']
 ];
-UTX_ROWS.push(['Вкл','On','Activé','Activado','Açık','Açıq'],['Выкл','Off','Désactivé','Desactivado','Kapalı','Söndürülüb']);
-UTX_ROWS.push(['Четыре тени','Four shadows','Quatre ombres','Cuatro sombras','Dört gölge','Dörd kölgə'],['Авто по пресету','Preset auto','Automatique selon le préréglage','Automático por preajuste','Ön ayara göre otomatik','Presetə görə avtomatik'],['Частота обновления теней','Shadow update rate','Fréquence de mise à jour des ombres','Frecuencia de actualización de sombras','Gölge güncelleme sıklığı','Kölgələrin yenilənmə tezliyi'],['Каждый кадр','Every frame','Chaque image','Cada fotograma','Her kare','Hər kadr'],['Каждые 2 кадра','Every 2 frames','Toutes les 2 images','Cada 2 fotogramas','Her 2 karede bir','Hər 2 kadrdan bir'],['Каждые 4 кадра','Every 4 frames','Toutes les 4 images','Cada 4 fotogramas','Her 4 karede bir','Hər 4 kadrdan bir'],['Активны четыре теневые карты прожекторов; тени отбрасывают только коровы-игроки.','Four spotlight shadow maps are active; only cow players cast shadows.','Quatre cartes d’ombre des projecteurs sont actives ; seules les vaches-joueuses projettent des ombres.','Hay cuatro mapas de sombras activos; solo las vacas jugadoras proyectan sombras.','Dört projektör gölge haritası etkin; yalnızca oyuncu inekler gölge oluşturur.','Dörd proyektor kölgə xəritəsi aktivdir; yalnız oyunçu inəklər kölgə salır.'],['Активна одна теневая карта; тени отбрасывают только коровы-игроки.','One shadow map is active; only cow players cast shadows.','Une carte d’ombre est active ; seules les vaches-joueuses projettent des ombres.','Hay un mapa de sombras activo; solo las vacas jugadoras proyectan sombras.','Bir gölge haritası etkin; yalnızca oyuncu inekler gölge oluşturur.','Bir kölgə xəritəsi aktivdir; yalnız oyunçu inəklər kölgə salır.'],['Тени выключены общим параметром «Тени».','Shadows are disabled in the main Shadows setting.','Les ombres sont désactivées dans le réglage général.','Las sombras están desactivadas en el ajuste general.','Ana Gölge ayarında gölgeler kapalı.','Əsas Kölgələr parametrində kölgələr söndürülüb.'],['Производительность низкая: автоматически оставлена одна тень. Переключите «Четыре тени» вручную, чтобы повторить попытку.','Performance is low: automatically reduced to one shadow. Manually toggle Four shadows to retry.','Performances faibles : une seule ombre est conservée automatiquement. Activez à nouveau Quatre ombres pour réessayer.','Rendimiento bajo: se ha reducido automáticamente a una sombra. Activa Cuatro sombras manualmente para volver a intentarlo.','Performans düşük: otomatik olarak tek gölgeye düşürüldü. Yeniden denemek için Dört gölgeyi elle açın.','Performans aşağıdır: avtomatik olaraq bir kölgə saxlanıldı. Yenidən yoxlamaq üçün Dörd kölgəni əl ilə aktiv edin.'],['Авто: низкий/минимальный пресет — одна тень; высокий/ультра — четыре. Включение вручную может снизить FPS.','Auto: low/minimum uses one shadow; high/ultra uses four. Manual activation may reduce FPS.','Auto : faible/minimum utilise une ombre ; élevé/ultra en utilise quatre. L’activation manuelle peut réduire les FPS.','Auto: bajo/mínimo usa una sombra; alto/ultra usa cuatro. La activación manual puede reducir los FPS.','Otomatik: düşük/minimum bir, yüksek/ultra dört gölge kullanır. Elle etkinleştirme FPS düşürebilir.','Avto: aşağı/minimum bir, yüksək/ultra dörd kölgə istifadə edir. Əl ilə aktivləşdirmə FPS-i azalda bilər.']);
-UTX_ROWS.push(
- ['СИНИЕ','BLUES','BLEUS','AZULES','MAVİLER','MAVİLƏR'],
- ['КРАСНЫЕ','REDS','ROUGES','ROJOS','KIRMIZILAR','QIRMIZILAR'],
- ['ВПЕРЁД!','GO!','ALLEZ !','¡VAMOS!','HADİ!','İRƏLİ!'],
- ['КОМАНДЫ ВЫХОДЯТ ИЗ ТОННЕЛЯ','TEAMS WALK OUT OF THE TUNNEL','LES ÉQUIPES SORTENT DU TUNNEL','LOS EQUIPOS SALEN DEL TÚNEL','TAKIMLAR TÜNELDEN ÇIKIYOR','KOMANDALAR TUNELDƏN ÇIXIR'],
- ['Предматчевое представление · Cowball Stadium','Pre-match presentation · Cowball Stadium','Présentation d’avant-match · Cowball Stadium','Presentación previa · Cowball Stadium','Maç öncesi tanıtım · Cowball Stadium','Matçöncəsi təqdimat · Cowball Stadium'],
- ['СТАРТОВЫЙ СОСТАВ','STARTING LINE-UP','COMPOSITION DE DÉPART','ALINEACIÓN INICIAL','İLK 11','İLK HEYƏT'],
- ['КАПИТАНЫ У СУДЬИ','CAPTAINS WITH THE REFEREE','LES CAPITAINES AVEC L’ARBITRE','LOS CAPITANES CON EL ÁRBITRO','KAPTANLAR HAKEMİN YANINDA','KAPİTANLAR HAKİMİN YANINDA'],
- ['Выбор стороны поля и права первого удара','Choosing sides and kick-off','Choix du côté et du coup d’envoi','Elección de campo y saque inicial','Saha tarafı ve başlama vuruşu seçimi','Meydan tərəfi və ilk zərbə seçimi'],
- ['ПРИВЕТСТВИЕ ПЕРЕД МАТЧЕМ','PRE-MATCH GREETING','SALUTATIONS AVANT LE MATCH','SALUDO ANTES DEL PARTIDO','MAÇ ÖNCESİ SELAMLAŞMA','MATÇÖNCƏSİ SALAMLAMA'],
- ['ИТОГИ МАТЧА','MATCH SUMMARY','RÉSUMÉ DU MATCH','RESUMEN DEL PARTIDO','MAÇ ÖZETİ','MATÇIN YEKUNU'],
- ['НИЧЬЯ','DRAW','MATCH NUL','EMPATE','BERABERE','HEÇ-HEÇƏ'],
- ['ПОБЕДА!','VICTORY!','VICTOIRE !','¡VICTORIA!','ZAFER!','QƏLƏBƏ!'],
- ['ФИНАЛЬНЫЙ СВИСТОК','FINAL WHISTLE','COUP DE SIFFLET FINAL','SILBATO FINAL','SON DÜDÜK','SON FIT'],
- ['Мяч полностью пересёк боковую линию.','The whole ball crossed the touchline.','Le ballon a entièrement franchi la ligne de touche.','El balón cruzó por completo la línea de banda.','Topun tamamı taç çizgisini geçti.','Top tamamilə yan xətti keçdi.'],
- ['Последним мяча коснулся защитник.','The defender touched the ball last.','Le défenseur a touché le ballon en dernier.','El defensor tocó el balón por última vez.','Topa son olarak savunmacı dokundu.','Topa sonuncu müdafiəçi toxundu.'],
- ['Последним мяча коснулся нападающий.','The attacker touched the ball last.','L’attaquant a touché le ballon en dernier.','El atacante tocó el balón por última vez.','Topa son olarak hücumcu dokundu.','Topa sonuncu hücumçu toxundu.']
-);
 const UTX_DICT=Object.fromEntries(UTX_ROWS.map(r=>[r[0],r.slice(1)]));
 
 function utxLang(){return ['ru','en','fr','es','tr','az'].indexOf(settings.lang||'ru')+0;}
@@ -8981,10 +9112,26 @@ function utxT(s){const a=UTX_DICT[s];return a?(settings.lang==='ru'?s:a[utxLang(
 function utxLocale(){return UTX_LOCALES[settings.lang]||'ru-RU';}
 function utxDate(ts){try{return new Intl.DateTimeFormat(utxLocale(),{dateStyle:'short',timeStyle:'short'}).format(new Date(ts));}catch(e){return new Date(ts).toLocaleString();}}
 const UTX_STATIC=new MutationObserver(entries=>{const roots=new Set();for(const e of entries){const el=e.target.nodeType===1?e.target:e.target.parentElement,root=el?.closest?.('.scr');if(root)roots.add(root);}roots.forEach(root=>utxTranslateDOM(root));});let UTX_BUSY=false;
-const UTX_FROM=Object.fromEntries(UTX_ROWS.flatMap(r=>r.slice(1).map(v=>[v,r[0]])));
-const UTX_PARTIAL_KEYS=new Set(['СИНИЕ','КРАСНЫЕ','Дивизион','Матчи','Победы','Ничьи','Поражения','Голы','Забито','Пропущено','Паков открыто','Рекорд рейтинга','Состав','Химия','Монеты','Уровень клуба','Достижения','Открыто','Не открыто','Коллекция','карточек','Серия кубка','Трофеи кубка','Ставка','Истекает','Стартовая цена','Купить сейчас','Редкость','Позиция','Рейтинг от','Цена до','Матчей','Паки','Задания','Прогресс']);const UTX_PARTIAL_ROWS=UTX_ROWS.filter(r=>UTX_PARTIAL_KEYS.has(r[0])).sort((a,b)=>b[0].length-a[0].length);
+const UTX_FROM=Object.assign(Object.create(null), Object.fromEntries(UTX_ROWS.flatMap(r=>r.slice(1).map(v=>[v,r[0]]))));
+const UTX_PARTIAL_KEYS=new Set(['СИНИЕ','КРАСНЫЕ']);const UTX_PARTIAL_ROWS=UTX_ROWS.filter(r=>UTX_PARTIAL_KEYS.has(r[0])).sort((a,b)=>b[0].length-a[0].length);
 let UTX_PARTIAL_TRANSLATED=[];
 function utxRebuildPartialCache(){UTX_PARTIAL_ROWS.sort((a,b)=>b[0].length-a[0].length);UTX_PARTIAL_TRANSLATED=UTX_PARTIAL_ROWS.flatMap(r=>r.slice(1).map(v=>({v,src:r[0]}))).filter(x=>x.v&&x.v!==x.src).sort((a,b)=>b.v.length-a.v.length);}
+function utxMergeDictV74(rows, partialKeys){
+  if(Array.isArray(rows)){
+    for(let i=0;i<rows.length;i++){
+      const r=rows[i]; if(!r||!r[0]) continue;
+      if(!UTX_DICT[r[0]]){ UTX_ROWS.push(r); UTX_DICT[r[0]]=r.slice(1); for(let k=1;k<r.length;k++){ if(r[k]) UTX_FROM[r[k]]=r[0]; } }
+    }
+  }
+  if(Array.isArray(partialKeys)){
+    for(let i=0;i<partialKeys.length;i++) UTX_PARTIAL_KEYS.add(partialKeys[i]);
+    for(let i=0;i<UTX_ROWS.length;i++){
+      const r=UTX_ROWS[i];
+      if(UTX_PARTIAL_KEYS.has(r[0])&&!UTX_PARTIAL_ROWS.some(x=>x[0]===r[0])) UTX_PARTIAL_ROWS.push(r);
+    }
+  }
+  utxRebuildPartialCache();
+}
 utxRebuildPartialCache();
 const UTX_SKIP_TEXT_RE=/^[0-9:.,\s/%×+−–—•()[\]🪙⚽🏆⚡🥛🔔❄💨🎯🎮🔥🛡⚖🗺🏟📺▶Ⅱ]+$/u;
 function utxTranslateText(raw){const trim=raw.trim();if(!trim||UTX_SKIP_TEXT_RE.test(trim))return raw;const src=UTX_FROM[trim]||trim;if(UTX_DICT[src]){const target=settings.lang==='ru'?src:UTX_DICT[src][utxLang()-1]||src;return raw.replace(trim,target);}let text=trim;for(let i=0;i<UTX_PARTIAL_TRANSLATED.length;i++){const x=UTX_PARTIAL_TRANSLATED[i];if(text.includes(x.v))text=text.split(x.v).join(x.src);}if(settings.lang!=='ru'){const li=utxLang();for(let i=0;i<UTX_PARTIAL_ROWS.length;i++){const r=UTX_PARTIAL_ROWS[i],v=r[0],target=r[li];if(text.includes(v)&&target)text=text.split(v).join(target);}}return raw.replace(trim,text);}
@@ -9128,6 +9275,10 @@ function attachModulesV72() {
     playReplayCode: code => playReplayCode(code),
     getLastReplayCode: () => getLastReplayCode(),
   });
+  if (mods.i18nDict && Array.isArray(mods.i18nDict.UTX_FULL_ROWS)) {
+    utxMergeDictV74(mods.i18nDict.UTX_FULL_ROWS, mods.i18nDict.UTX_PARTIAL_KEYS_LIST);
+    if (settings.lang && settings.lang !== 'ru') utxTranslateAll();
+  }
   mods.attachNetHooks?.({
     getCore: () => mods.core || null,
     getState: () => state,
@@ -9755,135 +9906,25 @@ SFX.anthem=function(){if(settings.anthemEnabled&&_anthemV17)_anthemV17();};
 const _musicPlayV17=Audio_.music.play.bind(Audio_.music);
 Audio_.music.play=function(which){if(which==='match'&&!settings.anthemEnabled){Audio_.music.stop();return;}return _musicPlayV17(which);};
 
-// ================= Cowball v44: original external music + sound assets =================
+// ================= Cowball v44: external music + sound assets (delegated to TypeScript audioAssets module) =================
 const CowballAssetAudioV44 = (() => {
-  const musicFiles = {
-    pasture:'pasture.mp3', moo:'moo-groove.mp3', sunset:'sunset.mp3',
-    cup:'cup-march.mp3', grand:'grand-finale.mp3', rush:'rush.mp3',
-    ceremonyOpen:'ceremony-opening.mp3', ceremonyClose:'ceremony-closing.mp3'
+  const mod = () => window.CowballModules && window.CowballModules.audioAssets;
+  return {
+    playTrack: (mode, trackId, onFailure) => { const m = mod(); return m ? m.playTrack(mode, trackId, onFailure) : false; },
+    stopTrack: (fadeMs = 0) => { const m = mod(); if (m) m.stopTrack(fadeMs); },
+    playSfx: (name, strength = 1, setting = 'vSfx', fallback = null) => {
+      const m = mod();
+      if (m) return m.playSfx(name, strength, setting, fallback);
+      if (fallback) fallback();
+      return false;
+    },
+    stopSfx: (name) => { const m = mod(); if (m) m.stopSfx(name); },
+    crowd: (level = 0) => { const m = mod(); if (m) m.crowd(level); },
+    cheer: (level = 0.5) => { const m = mod(); if (m) m.cheer(level); },
+    updateVolumes: () => { const m = mod(); if (m) m.updateVolumes(); },
+    active: () => { const m = mod(); return m ? m.active() : false; },
+    isTrack: (id) => { const m = mod(); return m ? m.isTrack(id) : false; },
   };
-  const sfxFiles = {
-    'ball-impact':'ball-impact.mp3','ball-pass':'ball-pass.mp3','net-hit':'net-hit.mp3',
-    'referee-whistle':'referee-whistle.mp3','crowd-cheer':'crowd-cheer.mp3','ui-click':'ui-click.mp3',
-    'cow-moo':'cow-moo.mp3','goal-fanfare':'goal-fanfare.mp3'
-  };
-  const musicBase = 'assets/audio/', sfxBase = 'assets/audio/';
-  let currentMusic = null, currentMusicPath = '', currentMode = 'menu', currentMusicId = '';
-  let crowdLoop = null, clipPools = Object.create(null), clipIndex = Object.create(null);
-  let retiringMusic = null;
-  const url = (base, name) => new URL(base + name, document.baseURI).href;
-  const nvol = (key, fallback=70) => { const v=Number(settings[key]); return clamp((Number.isFinite(v)?v:fallback)/100,0,1); };
-  const musicTrim = {};   // v49: all soundtrack masters are loudness-matched (about -14 LUFS), so no per-track trim is needed
-  // Preload the small effects set quietly so the first kick/whistle is not delayed by a fetch.
-  try { Object.entries(sfxFiles).forEach(([name,file]) => { clipPools[name]=Array.from({length:3},()=>{const a=new Audio(url(sfxBase,file));a.preload='auto';return a;});clipIndex[name]=0; }); } catch (_) { window.__cbLog && window.__cbLog(_); }
-  // v49: realistic stadium effects are created on first use (no start-up preload cost).
-  Object.assign(sfxFiles, {
-    'ball-bounce':'ball-bounce.mp3','post-hit':'post-hit.mp3','glove-save':'glove-save.mp3','tackle':'tackle.mp3','card-flick':'card-flick.mp3',
-    'whistle-triple':'whistle-triple.mp3','coin-toss':'coin-toss.mp3','pa-chime':'pa-chime.mp3','tunnel-steps':'tunnel-steps.mp3',
-    'drumroll':'drumroll.mp3','cymbal-crash':'cymbal-crash.mp3','fireworks-launch':'fireworks-launch.mp3','fireworks-burst':'fireworks-burst.mp3',
-    'confetti-cannon':'confetti-cannon.mp3','pyro-flame':'pyro-flame.mp3','trophy-lift':'trophy-lift.mp3','trophy-reveal':'trophy-reveal.mp3',
-    'stadium-horn':'stadium-horn.mp3','crowd-roar-big':'crowd-roar-big.mp3','crowd-gasp':'crowd-gasp.mp3','crowd-boo':'crowd-boo.mp3',
-    'crowd-applause':'crowd-applause.mp3','crowd-chant':'crowd-chant.mp3'
-  });
-  function stopSfx(name) { const pool = clipPools[name]; if (pool) pool.forEach(a => { try { a.pause(); a.currentTime = 0; } catch (_) { window.__cbLog && window.__cbLog(_); } }); }
-  const master = () => nvol('vMaster',80);
-  function musicVolume(trackId) { return clamp(master()*nvol('vMusic',55)*0.92*(musicTrim[trackId]||1),0,1); }
-  function applyTrackVolume(a) {
-    if (!a) return;
-    const trackId = a._cowballTrackId || currentMusicId;
-    const fade = Number.isFinite(a._cowballFadeLevel) ? a._cowballFadeLevel : 1;
-    try { a.volume = clamp(musicVolume(trackId)*fade,0,1); } catch (_) { window.__cbLog && window.__cbLog(_); }
-  }
-  function updateVolumes() {
-    if (currentMusic) applyTrackVolume(currentMusic);
-    if (retiringMusic) applyTrackVolume(retiringMusic);
-    if (crowdLoop) crowdLoop.volume = settings.stadiumSound ? clamp(master()*nvol('vCrowd',60)*crowdLoop.dataset.level*0.78,0,1) : 0;
-  }
-  function disposeTrack(a) {
-    if (!a) return;
-    if (a._cowballFadeTimer) { clearInterval(a._cowballFadeTimer); a._cowballFadeTimer=0; }
-    try { a.pause(); a.currentTime=0; } catch (_) { window.__cbLog && window.__cbLog(_); }
-  }
-  function fadeTrack(a, target, duration, done) {
-    if (!a) { if(done)done(); return; }
-    if (a._cowballFadeTimer) { clearInterval(a._cowballFadeTimer); a._cowballFadeTimer=0; }
-    const startLevel = Number.isFinite(a._cowballFadeLevel) ? a._cowballFadeLevel : 1;
-    const startTime = performance.now(), span = Math.max(0,Number(duration)||0);
-    if (span<=0) {
-      a._cowballFadeLevel=target; applyTrackVolume(a);
-      if (done) done(); return;
-    }
-    a._cowballFadeTimer=setInterval(()=>{
-      const progress=clamp((performance.now()-startTime)/span,0,1);
-      const eased=progress*progress*(3-2*progress);
-      a._cowballFadeLevel=startLevel+(target-startLevel)*eased;
-      applyTrackVolume(a);
-      if(progress>=1){clearInterval(a._cowballFadeTimer);a._cowballFadeTimer=0;a._cowballFadeLevel=target;applyTrackVolume(a);if(done)done();}
-    },20);
-  }
-  function stopTrack(fadeMs=0) {
-    // Keep no more than one old theme alive during a crossfade, even on rapid menu clicks.
-    if (retiringMusic) { disposeTrack(retiringMusic); retiringMusic=null; }
-    const previous=currentMusic;
-    currentMusic=null; currentMusicPath=''; currentMusicId='';
-    if (!previous) return;
-    if (fadeMs>0) {
-      retiringMusic=previous;
-      fadeTrack(previous,0,fadeMs,()=>{disposeTrack(previous);if(retiringMusic===previous)retiringMusic=null;});
-    } else disposeTrack(previous);
-  }
-  function playTrack(mode, trackId, onFailure) {
-    const file=musicFiles[trackId]; if(!file) return false;
-    const path=url(musicBase,file);
-    if(currentMusicPath===path && currentMusic) {
-      updateVolumes();
-      if(currentMusic.paused) {
-        const a=currentMusic; a._cowballFadeLevel=0;
-        const p=a.play();
-        if(p&&typeof p.then==='function') p.then(()=>{if(currentMusic===a)fadeTrack(a,1,420);}).catch(()=>{if(currentMusic!==a)return;stopTrack();if(onFailure)onFailure();});
-        else fadeTrack(a,1,420);
-      }
-      return true;
-    }
-    stopTrack(560); currentMode=mode; currentMusicId=trackId; currentMusicPath=path;
-    try {
-      const a=new Audio(path); a.preload='auto'; a.loop=true; a.volume=0; a.playsInline=true;
-      a._cowballTrackId=trackId; a._cowballFadeLevel=0;
-      currentMusic=a;
-      const fail=()=>{ if(currentMusic!==a)return; stopTrack(); if(onFailure)onFailure(); };
-      a.addEventListener('error',fail,{once:true});
-      const p=a.play();
-      if(p&&typeof p.then==='function') p.then(()=>{if(currentMusic===a)fadeTrack(a,1,720);}).catch(fail);
-      else fadeTrack(a,1,720);
-      return true;
-    } catch (_) { stopTrack(); return false; }
-  }
-  function playSfx(name, strength=1, setting='vSfx', fallback=null) {
-    const file=sfxFiles[name]; if(!file) { if(fallback)fallback(); return false; }
-    const volume=clamp(master()*nvol(setting, setting==='vBall'?80:85)*Number(strength||0),0,1);
-    if(volume<=0.002) return true;
-    try {
-      let pool=clipPools[name]; if(!pool) {
-        pool=clipPools[name]=Array.from({length:3},()=>{const a=new Audio(url(sfxBase,file));a.preload='auto';return a;}); clipIndex[name]=0;
-      }
-      const i=clipIndex[name]++%pool.length, a=pool[i];
-      a.volume=volume; try{a.currentTime=0;}catch (_) { window.__cbLog && window.__cbLog(_); }
-      let failed=false; const fail=()=>{if(failed)return;failed=true;if(fallback)fallback();};
-      a.addEventListener('error',fail,{once:true});
-      const p=a.play(); if(p&&p.catch)p.catch(fail);
-      return true;
-    } catch (_) { if(fallback)fallback(); return false; }
-  }
-  function crowd(level=0) {
-    if(!settings.stadiumSound) level=0;
-    level=clamp(Number(level)||0,0,1);
-    if(!crowdLoop) { try { crowdLoop=new Audio(url(sfxBase,'stadium-ambience.mp3')); crowdLoop.loop=true; crowdLoop.preload='auto'; crowdLoop.volume=0; crowdLoop.dataset.level='0'; } catch(_) { return; } }
-    crowdLoop.dataset.level=String(level); updateVolumes();
-    if(level<0.015) { try{crowdLoop.pause();}catch (_) { window.__cbLog && window.__cbLog(_); } return; }
-    if(crowdLoop.paused) { const p=crowdLoop.play(); if(p&&p.catch)p.catch(()=>{}); }
-  }
-  function cheer(level=0.5) { if(!settings.stadiumSound) return; const l=clamp(Number(level)||0.5,.2,1); playSfx(l>=0.85?'crowd-roar-big':'crowd-cheer',l>=0.85?l*.9:l,'vCrowd'); }
-  return {playTrack,stopTrack,playSfx,stopSfx,crowd,cheer,updateVolumes,active:()=>!!currentMusic&&!currentMusic.paused,isTrack:id=>!!currentMusic&&!currentMusic.paused&&currentMusicId===id};
 })();
 const _musicPlayAssetBaseV44=Audio_.music.play.bind(Audio_.music);
 const _musicStopAssetBaseV44=Audio_.music.stop.bind(Audio_.music);
@@ -10227,35 +10268,7 @@ const _syncSceneArmsV19=syncScene;
 let _lastArmsKeyV61='';
 syncScene=function(dt){_syncSceneArmsV19(dt);if(restartArcV55&&state!=='rule')restartArcV55.visible=false;const armsKey=state+'|'+lastScorer+'|'+(outroGreet?1:0)+'|'+outroWinner+'|'+cows.length;if(armsKey!==_lastArmsKeyV61){_lastArmsKeyV61=armsKey;for(let i=0;i<cows.length;i++){const c=cows[i];if(!c.arms)continue;const showArms=(state==='goal'&&c.team===lastScorer)||(state==='outro'&&(outroGreet||(outroWinner>=0&&c.team===outroWinner)));for(let ai=0;ai<c.arms.length;ai++)c.arms[ai].visible=c.role==='gk'||showArms;}}};
 
-// v20: broaden localization coverage for dynamically created career/trophy/match UI.
-const UTX_EXTRA_ROWS=[
-['Клуб и профиль','Club & Profile','Club et Profil','Club y Perfil','Kulüp ve Profil','Klub və Profil'],
-['Трофеи, форма и рекорды','Trophies, Kits & Records','Trophées, Maillots & Records','Trofeos, Equipaciones y Récords','Kupalar, Form ve Rekorlar','Kuboklar, Forma və Rekordlar'],
-['Карьера клуба','Club Career','Carrière du club','Carrera del club','Kulüp Kariyeri','Klub karyerası'],
-['Зал трофеев','Trophy Room','Salle des trophées','Sala de trofeos','Kupa Odası','Kubok zalı'],
-['Трофеи сохраняются в этом браузере и не пропадают при закрытии игры.','Trophies are saved in this browser and remain after closing the game.','Les trophées sont enregistrés dans ce navigateur.','Los trofeos se guardan en este navegador.','Kupalar bu tarayıcıda kaydedilir.','Kuboklar bu brauzerdə saxlanılır.'],
-['Твои награды','Your trophies','Vos trophées','Tus trofeos','Kupaların','Kubokların'],
-['Национальные трофеи','National trophies','Trophées nationaux','Trofeos nacionales','Ulusal kupalar','Milli kuboklar'],
-['Пока нет трофеев. Выиграй кубок или турнир, чтобы открыть первую награду.','No trophies yet. Win a cup or tournament to earn your first award.','Aucun trophée pour le moment. Gagnez une coupe ou un tournoi.','Aún no hay trofeos. Gana una copa o torneo.','Henüz kupa yok. İlk ödül için kupa veya turnuva kazan.','Hələ kubok yoxdur. İlk mükafat üçün kubok və ya turnir qazan.'],
-['Выиграй чемпионат мира за','Win the world championship for','Gagnez le championnat du monde avec','Gana el campeonato mundial con','Dünya şampiyonasını şu takımla kazan:','Dünya çempionatını bu komanda ilə qazan:'],
-['Выбери вымышленный клуб и пройди полноценный сезон из матчей лиги. Результаты и титулы сохраняются локально.','Choose a fictional club and complete a full league season. Results and titles are saved locally.','Choisissez un club fictif et terminez une saison complète. Les résultats sont enregistrés localement.','Elige un club ficticio y completa una temporada. Los resultados se guardan localmente.','Kurgusal bir kulüp seç ve tam lig sezonunu tamamla. Sonuçlar kaydedilir.','Uydurma klub seç və tam liqa mövsümünü tamamla. Nəticələr yadda saxlanılır.'],
-['Начать следующий сезон','Start next season','Commencer la saison suivante','Empezar la siguiente temporada','Sonraki sezonu başlat','Növbəti mövsümə başla'],
-['Начать карьеру','Start career','Commencer la carrière','Empezar carrera','Kariyere başla','Karyeraya başla'],
-['История сезонов','Season history','Historique des saisons','Historial de temporadas','Sezon geçmişi','Mövsüm tarixçəsi'],
-['Сезоны ещё не завершены.','No seasons completed yet.','Aucune saison terminée.','Aún no hay temporadas terminadas.','Henüz sezon tamamlanmadı.','Hələ mövsüm tamamlanmayıb.'],
-['Кубок Полумесяца','Crescent Cup','Coupe du Croissant','Copa de la Media Luna','Hilal Kupası','Aypara Kuboku'],
-['Кубок Атлантики','Atlantic Cup','Coupe de l’Atlantique','Copa del Atlántico','Atlantik Kupası','Atlantik Kuboku'],
-['Королевский кубок','Royal Cup','Coupe royale','Copa Real','Kraliyet Kupası','Kral Kuboku'],
-['Полное время','Full Time','Fin du match','Final del partido','Maç sonu','Matçın sonu'],
-['Аут','Throw-in','Touche','Saque de banda','Taç atışı','Aut'],
-['Угловой','Corner','Corner','Córner','Korner','Künc zərbəsi'],
-['Удар от ворот','Goal kick','Coup de pied de but','Saque de puerta','Kale vuruşu','Qapıdan zərbə'],
-['Снег','Snow','Neige','Nieve','Kar','Qar'],['Дождь','Rain','Pluie','Lluvia','Yağmur','Yağış'],['Туман','Fog','Brouillard','Niebla','Sis','Duman'],
-['Звуки стадиона','Stadium sounds','Ambiance du stade','Sonidos del estadio','Stadyum sesleri','Stadion səsləri'],
-['Гимны','Anthems','Hymnes','Himnos','Marşlar','Himnlər'],['Мультяшные звуки','Cartoon sounds','Sons cartoon','Sonidos caricaturescos','Çizgi film sesleri','Cizgi film səsləri'],['Реалистичная камера','Realistic camera','Caméra réaliste','Cámara realista','Gerçekçi kamera','Realistik kamera']
-];
-for(const row of UTX_EXTRA_ROWS){if(!UTX_DICT[row[0]]){UTX_ROWS.push(row);UTX_DICT[row[0]]=row.slice(1);row.slice(1).forEach(v=>{if(v)UTX_FROM[v]=row[0];});}}
-UTX_EXTRA_ROWS.forEach(row=>{if(!UTX_PARTIAL_ROWS.some(r=>r[0]===row[0]))UTX_PARTIAL_ROWS.push(row);});utxRebuildPartialCache();
+// v20: extended localization rows now live in src/modules/i18n-dict.ts and merge via attachModulesV72.
 // Translate newly generated modals and rerender them using the active locale.
 const _cbOpenModalV20=cbOpenModal;
 cbOpenModal=function(id,title,body){const out=_cbOpenModalV20(id,utxT(title),body);const el=$('cbFeatureModal');if(el)utxTranslateDOM(el);return out;};
@@ -10392,13 +10405,18 @@ function v21DrawRadar(now){
 function v21SafeProfile(){const d=DEF.playerProfileV21||{};let a=settings.playerProfileV21;if(!a||typeof a!=='object')a=settings.playerProfileV21=Object.assign({},d);return a;}
 let _v21AvatarCacheV61 = null, _v21AvatarCacheKeyV61 = '';
 function v21ApplyAvatar(force){
-  const c=(players&&players[0]&&players[0].cow)||null;
+  if(!v21AvatarCow||v21AvatarCow.dismissed||!cows.includes(v21AvatarCow)){
+    v21AvatarCow=(players&&players[0]&&players[0].cow&&!players[0].cow.dismissed)
+      ?players[0].cow
+      :(cows.find(q=>q.team===0&&q.role!=='gk'&&!q.dismissed)||null);
+  }
+  const c=v21AvatarCow;
   if(!c||!c.g)return;
-  if(!force&&_v21AvatarCacheV61===c&&c._v21AvatarKey===_v21AvatarCacheKeyV61)return;
   const a=v21SafeProfile();
-  const key=String(a.coat)+'|'+String(a.scarf)+'|'+(a.scarfOn?1:0)+'|'+(a.number||10)+'|'+String(a.surname||'');
+  const key=String(a.coat)+'|'+(a.customCoat?1:0)+'|'+String(a.scarf)+'|'+(a.scarfOn?1:0)+'|'+(a.number||10)+'|'+String(a.surname||'');
+  if(!force&&_v21AvatarCacheV61===c&&c._v21AvatarKey===key)return;
   _v21AvatarCacheV61=c; _v21AvatarCacheKeyV61=key;
-  if(!force&&c._v21AvatarKey===key)return;
+  if(force)c._skinKeyV54='';
   applyCowSkinV54(c,a);
   c._v21AvatarKey=key;
 }
@@ -10413,7 +10431,7 @@ const v21OldSay=say;say=function(key,force){const r=v21OldSay(key,force);try{if(
 const v21OldSettingChanged=onSettingChanged;onSettingChanged=function(k){v21OldSettingChanged(k);if(k==='commentaryVoiceV21'&& !settings.commentaryVoiceV21 && 'speechSynthesis' in window){try{window.speechSynthesis.cancel();}catch (e) { window.__cbLog && window.__cbLog(e); }}if(k==='accessProfile')cbApplyAccess();};
 const _v21RenderHome=renderHome;renderHome=function(){_v21RenderHome();};
 Object.assign(ACT,{
- v21Profile(){v21ProfileEditor();},v21ProfileSave(){const n=$('v21Number'),s=$('v21Surname'),co=$('v21Coat'),sc=$('v21Scarf'),ce=$('v21Celebration');settings.playerProfileV21={coat:co&&co.value||'#d8dce2',scarf:sc&&sc.value||'#22c55e',scarfOn:!!$('v21ScarfOn')?.checked,horns:!!$('v21Horns')?.checked,number:clamp(+(n&&n.value)||10,1,99),surname:String(s&&s.value||'PLAYER').trim().slice(0,12)||'PLAYER',celebration:clamp(+(ce&&ce.value)||0,0,7)};save();v21ApplyAvatar(true);cbCloseModal();},
+ v21Profile(){v21ProfileEditor();},v21ProfileSave(){const prev=v21SafeProfile();const n=$('v21Number'),s=$('v21Surname'),co=$('v21Coat'),sc=$('v21Scarf'),ce=$('v21Celebration');const nextCoat=co&&co.value||'#d8dce2';const customCoat=!!(prev.customCoat||nextCoat.toLowerCase()!==String(DEF.playerProfileV21.coat).toLowerCase());settings.playerProfileV21={coat:nextCoat,customCoat,scarf:sc&&sc.value||'#22c55e',scarfOn:!!$('v21ScarfOn')?.checked,horns:!!$('v21Horns')?.checked,number:clamp(+(n&&n.value)||10,1,99),surname:String(s&&s.value||'PLAYER').trim().slice(0,12)||'PLAYER',celebration:clamp(+(ce&&ce.value)||0,0,7)};save();v21ApplyAvatar(true);cbCloseModal();},
  v21Achievements(){v21AchievementsModal();},v21Records(){v21RecordsModal();},v21Photo(){cbOpenPhoto('photo');},v21Tutorial(){v21OpenTutorial();},v21TutPrev(){v21TutPage=Math.max(0,v21TutPage-1);v21TutorialRender();},v21TutNext(){if(v21TutPage>=3){settings.tutDone=true;save();cbCloseModal();return;}v21TutPage++;v21TutorialRender();},
  v21LocalVersus(){settings.localTouchV21=true;save();openTeams('versus');},v21DisableLocal(){settings.localTouchV21=false;save();v21SetControlVisibility();}
 });
@@ -10461,7 +10479,7 @@ ensureTunnelEntrance = function(){
 // Render kit number, surname, and captain stripe flush on the torso texture instead of floating decals/blocks.
 function ensureCowKitLabelV24(c){
   if(!c||!c.g)return;
-  applyCowSkinV54(c, (players&&players[0]&&players[0].cow===c)?v21SafeProfile():null);
+  applyCowSkinV54(c, (typeof v21AvatarCow!=='undefined'&&v21AvatarCow===c)?v21SafeProfile():null);
 }
 
 // Shadows are restricted to the player models. In one-shadow mode the directional light owns the map;
@@ -10522,13 +10540,8 @@ syncScene=function(dt){
   _syncSceneKitV24(dt);
   if(state==='play'||state==='ready'||state==='goal'||state==='outro'){
     const p0cow = players && players[0] ? players[0].cow : null;
-    if (p0cow !== _lastKitCowV57) {
-      const prev = _lastKitCowV57;
-      _lastKitCowV57 = p0cow;
-      if (prev && prev.torsoMesh) { prev._skinKeyV54 = ''; ensureCowKitLabelV24(prev); }
-      if (p0cow) { p0cow._skinKeyV54 = ''; ensureCowKitLabelV24(p0cow); }
-      cows._skinsSyncedV61 = false;
-    } else if (!cows._skinsSyncedV61) {
+    if (p0cow !== _lastKitCowV57) _lastKitCowV57 = p0cow;
+    if (!cows._skinsSyncedV61) {
       let missing = false;
       for (let i = 0; i < cows.length; i++) {
         if (!cows[i]._skinKeyV54) { ensureCowKitLabelV24(cows[i]); missing = true; }
@@ -11501,7 +11514,19 @@ function installCowballPostFXV36() {
   const bloomDownRT1 = mkBloomRtV73('Cowball_PostFX_BloomDown1_v73');
   const bloomDownRT2 = mkBloomRtV73('Cowball_PostFX_BloomDown2_v73');
   const bloomRT = mkBloomRtV73('Cowball_PostFX_Bloom_v64');
-  const postScene = new THREE.Scene(), bloomScene = new THREE.Scene(), bloomDownScene = new THREE.Scene(), bloomUpScene = new THREE.Scene();
+  const aoRT = new THREE.WebGLRenderTarget(1, 1, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    type: THREE.UnsignedByteType,
+    depthBuffer: false,
+    stencilBuffer: false,
+    generateMipmaps: false
+  });
+  aoRT.texture.generateMipmaps = false;
+  aoRT.texture.encoding = THREE.LinearEncoding;
+  aoRT.texture.name = 'Cowball_PostFX_HalfAO_v74';
+  const postScene = new THREE.Scene(), bloomScene = new THREE.Scene(), bloomDownScene = new THREE.Scene(), bloomUpScene = new THREE.Scene(), aoScene = new THREE.Scene();
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
   postCamera.position.z = 1;
   const bloomMaterial = new THREE.ShaderMaterial({
@@ -11553,15 +11578,17 @@ function installCowballPostFXV36() {
           float r = length(d);
           acc += uSunColor * (exp(-r * 6.0) * 0.42 * uSunVis);
           if (uQuality >= 0.5) {
-            vec2 rayStep = (uSunUv - vUv) * (1.0 / 6.0) * 0.45;
+            float shaftTaps = uQuality >= 1.5 ? 6.0 : 4.0;
+            vec2 rayStep = (uSunUv - vUv) * (0.45 / shaftTaps);
             vec2 sUv = vUv;
             for (int i = 0; i < 6; i++) {
+              if (i >= 4 && uQuality < 1.5) break;
               sUv += rayStep;
               vec3 sCol = texture2D(tDiffuse, clamp(sUv, vec2(0.0), vec2(1.0))).rgb;
               float lum = dot(sCol, vec3(0.2126, 0.7152, 0.0722));
               shaftAcc += smoothstep(0.58, 0.95, lum);
             }
-            shaftAcc = clamp((shaftAcc / 6.0) * exp(-r * 1.85), 0.0, 1.0);
+            shaftAcc = clamp((shaftAcc / shaftTaps) * exp(-r * 1.85), 0.0, 1.0);
           }
         }
         gl_FragColor = vec4(acc, shaftAcc);
@@ -11624,12 +11651,66 @@ function installCowballPostFXV36() {
     `,
     depthTest: false, depthWrite: false, transparent: false, toneMapped: false
   });
+  const aoMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      tDepth: { value: depthTex },
+      uNearFar: { value: new THREE.Vector2(camera.near || 0.3, camera.far || 420) },
+      uTexel: { value: new THREE.Vector2(1, 1) },
+      uAoStrength: { value: 0.32 },
+      uQuality: { value: 2.0 }
+    },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D tDepth;
+      uniform vec2 uNearFar;
+      uniform vec2 uTexel;
+      uniform float uAoStrength;
+      uniform float uQuality;
+      varying vec2 vUv;
+      float readLinearDepth(vec2 uv) {
+        float z = texture2D(tDepth, clamp(uv, vec2(0.001), vec2(0.999))).x;
+        float zn = uNearFar.x, zf = uNearFar.y;
+        return (zn * zf) / max(zf - z * (zf - zn), 0.0001);
+      }
+      void main() {
+        float depthC = readLinearDepth(vUv);
+        if (depthC >= uNearFar.y * 0.65) {
+          gl_FragColor = vec4(1.0);
+          return;
+        }
+        float aoOcc = 0.0;
+        float aoW = 0.0;
+        float tapCnt = uQuality >= 1.5 ? 6.0 : 4.0;
+        float radScale = clamp(7.2 / max(depthC * 0.12, 0.6), 2.0, 8.0);
+        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float baseAng = ign * 1.5707963;
+        for (int i = 0; i < 6; i++) {
+          if (i >= 4 && uQuality < 1.5) break;
+          float fi = float(i);
+          float ang = fi * 2.3999632 + baseAng;
+          float ring = sqrt((fi + 0.55) / tapCnt);
+          vec2 off = vec2(cos(ang), sin(ang)) * uTexel * radScale * ring;
+          float dS = readLinearDepth(vUv + off);
+          float diff = depthC - dS;
+          float bilateralW = 1.0 - smoothstep(0.22, 1.25, abs(diff));
+          float horizonOcc = smoothstep(0.045, 0.62, diff) * bilateralW * (1.1 - ring * 0.35);
+          aoOcc += horizonOcc * bilateralW;
+          aoW += max(0.35, bilateralW);
+        }
+        float ao = 1.0 - clamp((aoOcc / max(aoW, 1.0)) * uAoStrength * 0.92, 0.0, 0.28);
+        gl_FragColor = vec4(ao, ao, ao, 1.0);
+      }
+    `,
+    depthTest: false, depthWrite: false, transparent: false, toneMapped: false
+  });
   const postMaterial = new THREE.ShaderMaterial({
     uniforms: {
       tDiffuse: { value: target.texture },
       tBloom: { value: bloomRT.texture },
       tDepth: { value: depthTex },
+      tAo: { value: aoRT.texture },
       uHasDepth: { value: depthTex ? 1.0 : 0.0 },
+      uHasAoPass: { value: 0.0 },
       uNearFar: { value: new THREE.Vector2(camera.near || 0.3, camera.far || 420) },
       uFocusDepth: { value: 20.0 },
       uAoStrength: { value: 0.32 },
@@ -11670,7 +11751,9 @@ function installCowballPostFXV36() {
       uniform sampler2D tDiffuse;
       uniform sampler2D tBloom;
       uniform sampler2D tDepth;
+      uniform sampler2D tAo;
       uniform float uHasDepth;
+      uniform float uHasAoPass;
       uniform vec2 uNearFar;
       uniform float uFocusDepth;
       uniform float uAoStrength;
@@ -11795,36 +11878,15 @@ function installCowballPostFXV36() {
         if (uFxaa > 0.5) {
           base = sampleFxaa(sampleUv, px, base);
         }
-        if (ca > 0.00002) {
+        if (ca > 0.000035) {
           base.r = texture2D(tDiffuse, clamp(sampleUv + radial * ca, vec2(0.0), vec2(1.0))).r;
           base.b = texture2D(tDiffuse, clamp(sampleUv - radial * ca, vec2(0.0), vec2(1.0))).b;
         }
-        float depthC = (uHasDepth > 0.5 && uQuality >= 0.5 && (uAoStrength > 0.01 || uDof > 0.04)) ? readLinearDepth(sampleUv) : 25.0;
-        // Smoothed bilateral Horizon GTAO (grain-free Interleaved Gradient spiral)
-        if (uHasDepth > 0.5 && uQuality >= 0.5 && uAoStrength > 0.01 && depthC < uNearFar.y * 0.65) {
-          float aoOcc = 0.0;
-          float aoW = 0.0;
-          float tapCnt = uQuality >= 1.5 ? 6.0 : 4.0;
-          float radScale = clamp(7.2 / max(depthC * 0.12, 0.6), 2.0, 8.0);
-          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          float baseAng = ign * 1.5707963;
-          for (int i = 0; i < 6; i++) {
-            if (i >= 4 && uQuality < 1.5) break;
-            float fi = float(i);
-            float ang = fi * 2.3999632 + baseAng;
-            float ring = sqrt((fi + 0.55) / tapCnt);
-            vec2 off = vec2(cos(ang), sin(ang)) * px * radScale * ring;
-            float dS = readLinearDepth(sampleUv + off);
-            float diff = depthC - dS;
-            float bilateralW = 1.0 - smoothstep(0.22, 1.25, abs(diff));
-            float horizonOcc = smoothstep(0.045, 0.62, diff) * bilateralW * (1.1 - ring * 0.35);
-            aoOcc += horizonOcc * bilateralW;
-            aoW += max(0.35, bilateralW);
-          }
-          float ao = 1.0 - clamp((aoOcc / max(aoW, 1.0)) * uAoStrength * 0.92, 0.0, 0.28);
-          base *= ao;
+        if (uHasAoPass > 0.5) {
+          base *= texture2D(tAo, sampleUv).r;
         }
-        if (uSharpen > 0.001 && uQuality >= 0.5) {
+        float depthC = (uHasDepth > 0.5 && uQuality >= 0.5 && uDof > 0.04) ? readLinearDepth(sampleUv) : 25.0;
+        if (uSharpen > 0.001 && uQuality >= 0.5 && uDof <= 0.35) {
           vec3 north = texture2D(tDiffuse, clamp(sampleUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0))).rgb;
           vec3 south = texture2D(tDiffuse, clamp(sampleUv - vec2(0.0, px.y), vec2(0.0), vec2(1.0))).rgb;
           vec3 east  = texture2D(tDiffuse, clamp(sampleUv + vec2(px.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
@@ -11945,16 +12007,18 @@ function installCowballPostFXV36() {
     depthTest: false, depthWrite: false, transparent: false, toneMapped: false
   });
   const quadGeo = new THREE.PlaneGeometry(2, 2);
+  const aoQuad = new THREE.Mesh(quadGeo, aoMaterial); aoQuad.frustumCulled = false; aoScene.add(aoQuad);
   const bloomQuad = new THREE.Mesh(quadGeo, bloomMaterial); bloomQuad.frustumCulled = false; bloomScene.add(bloomQuad);
   const bloomDownQuad = new THREE.Mesh(quadGeo, bloomDownMaterial); bloomDownQuad.frustumCulled = false; bloomDownScene.add(bloomDownQuad);
   const bloomUpQuad = new THREE.Mesh(quadGeo, bloomUpMaterial); bloomUpQuad.frustumCulled = false; bloomUpScene.add(bloomUpQuad);
   const quad = new THREE.Mesh(quadGeo, postMaterial); quad.frustumCulled = false; quad.renderOrder = 999; postScene.add(quad);
   const drawSize = new THREE.Vector2(1, 1);
-  let lastW = 0, lastH = 0, lastBW = 0, lastBH = 0, lastDiv = 0;
+  let lastW = 0, lastH = 0, lastBW = 0, lastBH = 0, lastDiv = 0, lastAW = 0, lastAH = 0;
   function resizeCowballPostFXV36() {
     renderer.getDrawingBufferSize(drawSize);
     const w = Math.max(1, Math.floor(drawSize.x));
     const h = Math.max(1, Math.floor(drawSize.y));
+    const aw = Math.max(2, Math.floor(w * 0.5)), ah = Math.max(2, Math.floor(h * 0.5));
     const div = 4;
     const bw = Math.max(2, Math.floor(w / div)), bh = Math.max(2, Math.floor(h / div));
     const bw2 = Math.max(2, Math.floor(bw / 2)), bh2 = Math.max(2, Math.floor(bh / 2));
@@ -11963,7 +12027,12 @@ function installCowballPostFXV36() {
       postMaterial.uniforms.uResolution.value.set(w, h);
       postMaterial.uniforms.uAspect.value = w / Math.max(1, h);
       bloomMaterial.uniforms.uAspect.value = w / Math.max(1, h);
+      aoMaterial.uniforms.uTexel.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
       lastW = w; lastH = h;
+    }
+    if (aw !== lastAW || ah !== lastAH) {
+      aoRT.setSize(aw, ah);
+      lastAW = aw; lastAH = ah;
     }
     if (bw !== lastBW || bh !== lastBH || div !== lastDiv) {
       bloomDownRT1.setSize(bw, bh);
@@ -12083,6 +12152,15 @@ function installCowballPostFXV36() {
       resizeCowballPostFXV36();
       renderer.setRenderTarget(target);
       rawRender(scene, camera);
+      const runAoPass = hasDepthTex && postMaterial.uniforms.uHasDepth.value > 0.5 && postMaterial.uniforms.uQuality.value >= 0.5 && postMaterial.uniforms.uAoStrength.value > 0.01;
+      postMaterial.uniforms.uHasAoPass.value = runAoPass ? 1.0 : 0.0;
+      if (runAoPass) {
+        aoMaterial.uniforms.uNearFar.value.copy(postMaterial.uniforms.uNearFar.value);
+        aoMaterial.uniforms.uAoStrength.value = postMaterial.uniforms.uAoStrength.value;
+        aoMaterial.uniforms.uQuality.value = postMaterial.uniforms.uQuality.value;
+        renderer.setRenderTarget(aoRT);
+        rawRender(aoScene, postCamera);
+      }
       if (postMaterial.uniforms.uBloomStrength.value > 0.001 || postMaterial.uniforms.uSunVis.value > 0.005) {
         renderer.setRenderTarget(bloomDownRT1);
         rawRender(bloomScene, postCamera);
@@ -12100,7 +12178,7 @@ function installCowballPostFXV36() {
       try { applyVisualFilters(); rawRender(scene, camera); } catch (_) { window.__cbLog && window.__cbLog(_); }
     }
   };
-  renderer.__cowballPostFXV36 = { target, bloomRT, bloomDownRT1, bloomDownRT2, material: postMaterial, bloomMaterial, scene: postScene, camera: postCamera, resize: resizeCowballPostFXV36, update: updateCowballShaderUniforms };
+  renderer.__cowballPostFXV36 = { target, aoRT, bloomRT, bloomDownRT1, bloomDownRT2, material: postMaterial, aoMaterial, bloomMaterial, scene: postScene, camera: postCamera, resize: resizeCowballPostFXV36, update: updateCowballShaderUniforms };
   window.addEventListener('resize', resizeCowballPostFXV36, { passive: true });
   try { resizeCowballPostFXV36(); applyVisualFilters(); } catch (_) { window.__cbLog && window.__cbLog(_); }
 }

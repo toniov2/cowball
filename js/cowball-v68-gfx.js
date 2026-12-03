@@ -111,56 +111,320 @@
   }
 
   function ballPanelField(u, v) {
-    const gx = u * 6.0, gy = v * 3.0;
-    const cx = Math.abs(fract(gx) - 0.5) * 2.0;
-    const cy = Math.abs(fract(gy + 0.5 * Math.floor(gx)) - 0.5) * 2.0;
-    const hexDist = Math.max(cx * 0.866 + cy * 0.5, cy);
-    const bevel = 1.0 - smoothstep(0.78, 0.96, hexDist);
-    const seamGroove = smoothstep(0.86, 0.99, hexDist);
-    const stitch = Math.pow(Math.max(0, Math.sin((gx + gy) * 44.0)), 6.0) * smoothstep(0.76, 0.91, hexDist) * (1.0 - seamGroove);
-    return { bevel, seamGroove, stitch };
+    // Radial-polygon UV space centered at (0.5, 0.5) where r ~ 0.0 -> 0.96 inside each curved panel
+    const dx = (u - 0.5) * 2.0, dy = (v - 0.5) * 2.0;
+    const r = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const bevel = 1.0 - smoothstep(0.76, 0.96, r);
+    const seamGroove = smoothstep(0.84, 0.985, r);
+    const stitchBand = smoothstep(0.71, 0.80, r) * (1.0 - smoothstep(0.82, 0.90, r));
+    const stitch = Math.pow(Math.max(0, Math.sin(ang * 24.0)), 6.0) * stitchBand;
+    return { r, ang, bevel, seamGroove, stitch, stitchBand };
   }
 
   let _cachedMaps = null;
   function getActorMaps(renderer, isSoft) {
     if (_cachedMaps) return _cachedMaps;
     const aniso = isSoft || !renderer ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const kitNormal = heightToNormalCanvasTex(256, 256, (u, v) => {
-      const meshRib = Math.sin((u * 56 + v * 56) * Math.PI * 2) * 0.24 + Math.cos((u * 56 - v * 56) * Math.PI * 2) * 0.20;
-      const microPore = (noise2(u * 96, v * 96) - 0.5) * 0.16;
-      const fold1 = Math.sin((u * 2.0 + v * 3.0) * Math.PI * 2) * 0.42;
-      const fold2 = Math.sin((u * 5.0 - v * 2.0 + 0.4) * Math.PI * 2) * 0.18;
-      const seam = Math.exp(-Math.pow(Math.sin(u * Math.PI * 2) * 7.5, 2)) * -0.36;
-      return meshRib + microPore + fold1 + fold2 + seam;
-    }, 2.75, 2, 2, aniso);
+    const kitSz = isSoft ? 128 : 256;
+    const kitNormal = heightToNormalCanvasTex(kitSz, kitSz, (u, v) => {
+      const warp = Math.sin((u * 64 + v * 64) * Math.PI * 2) * 0.20 + Math.cos((u * 64 - v * 64) * Math.PI * 2) * 0.18;
+      const hexMesh = Math.sin(u * Math.PI * 48) * Math.sin(v * Math.PI * 48) * 0.12;
+      const microPore = (noise2(u * 112, v * 112) - 0.5) * 0.15;
+      const fold1 = Math.sin((u * 2.0 + v * 3.0) * Math.PI * 2) * 0.34;
+      const fold2 = Math.sin((u * 5.0 - v * 2.0 + 0.4) * Math.PI * 2) * 0.14;
+      const seam = Math.exp(-Math.pow(Math.sin(u * Math.PI * 2) * 8.5, 2)) * -0.34;
+      const stitchDots = Math.exp(-Math.pow(Math.sin(u * Math.PI * 2) * 14.0, 2)) * Math.pow(Math.max(0, Math.sin(v * Math.PI * 42)), 4) * 0.18;
+      return warp + hexMesh + microPore + fold1 + fold2 + seam + stitchDots;
+    }, 2.85, 2, 2, aniso);
 
-    const kitRough = createGrayCanvasTex(128, 128, (u, v) => {
-      const weave = 0.70 + 0.09 * Math.sin((u * 40 + v * 40) * Math.PI * 2);
-      const fold = 0.06 * Math.sin((u * 2 + v * 3) * Math.PI * 2);
-      const seam = Math.exp(-Math.pow(Math.sin(u * Math.PI * 2) * 7.5, 2)) * 0.14;
-      return weave + fold + seam;
+    const kitRough = createGrayCanvasTex(isSoft ? 128 : 256, isSoft ? 128 : 256, (u, v) => {
+      const weave = 0.72 + 0.08 * Math.sin((u * 48 + v * 48) * Math.PI * 2);
+      const fold = 0.05 * Math.sin((u * 2 + v * 3) * Math.PI * 2);
+      const seam = Math.exp(-Math.pow(Math.sin(u * Math.PI * 2) * 8.5, 2)) * 0.16;
+      return clamp(weave + fold + seam, 0.25, 0.96);
     }, 2, 2, aniso);
 
-    const furNormal = heightToNormalCanvasTex(128, 128, (u, v) => {
-      const strand = noise2(u * 42, v * 14) * 0.52 + noise2(u * 88 + 4.1, v * 22 + 2.3) * 0.34;
-      const tuft = Math.sin(u * Math.PI * 18 + noise2(u * 8, v * 8) * 3.4) * 0.16;
+    const furSz = isSoft ? 128 : 256;
+    const furNormal = heightToNormalCanvasTex(furSz, furSz, (u, v) => {
+      const flow = (noise2(u * 6, v * 6) - 0.5) * 0.45;
+      const strand = noise2(u * 48 + flow * 4.0, v * 16) * 0.50 + noise2(u * 96 + 4.1, v * 28 + 2.3) * 0.32;
+      const tuft = Math.sin((u + flow * 0.25) * Math.PI * 22 + noise2(u * 10, v * 10) * 3.1) * 0.18;
       return strand + tuft;
-    }, 2.5, 3, 2, aniso);
+    }, 2.75, 3, 2, aniso);
 
-    const ballNormal = heightToNormalCanvasTex(512, 256, (u, v) => {
-      const pf = ballPanelField(u, v);
-      const pebble = (noise2(u * 108, v * 54) - 0.5) * 0.34 + (noise2(u * 210, v * 105) - 0.5) * 0.18;
-      return pf.bevel * 0.48 + pebble * pf.bevel - pf.seamGroove * 1.15 - pf.stitch * 0.24;
-    }, 4.1, 1, 1, aniso);
+    const furRough = createGrayCanvasTex(128, 128, (u, v) => {
+      const hide = noise2(u * 16, v * 16) * 0.08 + noise2(u * 42, v * 18) * 0.05;
+      return clamp(0.76 + hide, 0.65, 0.94);
+    }, 2, 2, aniso);
 
-    const ballRough = createGrayCanvasTex(256, 128, (u, v) => {
-      const pf = ballPanelField(u, v);
-      const pebble = (noise2(u * 72, v * 36) - 0.5) * 0.10;
-      return 0.24 + pebble + pf.seamGroove * 0.56 + pf.stitch * 0.22;
+    const hoofNormal = heightToNormalCanvasTex(128, 128, (u, v) => {
+      const cleatUpper = v < 0.72 ? (Math.sin(u * Math.PI * 28) * Math.sin(v * Math.PI * 28) * 0.14 + (noise2(u * 48, v * 48) - 0.5) * 0.18) : 0;
+      const welt = Math.exp(-Math.pow((v - 0.72) * 26, 2)) * -0.45;
+      const sole = v >= 0.72 ? Math.sin(v * Math.PI * 36) * 0.12 : 0;
+      return cleatUpper + welt + sole;
+    }, 2.4, 1, 1, aniso);
+
+    const hoofRough = createGrayCanvasTex(128, 128, (u, v) => {
+      if (v > 0.74) return 0.22; // glossy soleplate/keratin rim
+      if (v < 0.20) return 0.68; // upper sock/keratin transition
+      return 0.36 + (noise2(u * 32, v * 32) - 0.5) * 0.08;
     }, 1, 1, aniso);
 
-    _cachedMaps = { kitNormal, kitRough, furNormal, ballNormal, ballRough };
+    const ballSz = isSoft ? 128 : 256;
+    const ballNormal = heightToNormalCanvasTex(ballSz, ballSz, (u, v) => {
+      const pf = ballPanelField(u, v);
+      const pebble = (noise2(u * 96, v * 96) - 0.5) * 0.30 + (noise2(u * 192, v * 192) - 0.5) * 0.18;
+      const microDimple = Math.sin(u * Math.PI * 34) * Math.sin(v * Math.PI * 34) * 0.08 * pf.bevel;
+      return pf.bevel * 0.44 + (pebble + microDimple) * pf.bevel - pf.seamGroove * 1.10 - pf.stitch * 0.30;
+    }, 3.8, 1, 1, aniso);
+
+    const ballRough = createGrayCanvasTex(isSoft ? 128 : 256, isSoft ? 128 : 256, (u, v) => {
+      const pf = ballPanelField(u, v);
+      const pebble = (noise2(u * 68, v * 68) - 0.5) * 0.09;
+      return clamp(0.20 + pebble + pf.seamGroove * 0.58 + pf.stitch * 0.24, 0.14, 0.92);
+    }, 1, 1, aniso);
+
+    // Subtle off-white tintable panel leather albedo with crisp thermal-bond rim shadow & micro-print arcs
+    const ballAlbedo = (() => {
+      const sz = isSoft ? 128 : 256;
+      const c = document.createElement('canvas');
+      c.width = sz; c.height = sz;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(sz, sz);
+      const d = img.data;
+      for (let y = 0; y < sz; y++) {
+        const v = y / sz;
+        for (let x = 0; x < sz; x++) {
+          const u = x / sz;
+          const pf = ballPanelField(u, v);
+          const grain = (noise2(u * 96, v * 96) - 0.5) * 0.045;
+          const techArc = Math.exp(-Math.pow((pf.r - 0.46) * 20.0, 2)) * 0.065 * (0.5 + 0.5 * Math.cos(pf.ang * 3.0));
+          const shade = clamp(0.985 + grain - pf.seamGroove * 0.22 - pf.stitch * 0.11 - techArc, 0.62, 1.0);
+          const ch = Math.round(shade * 255);
+          const idx = (y * sz + x) * 4;
+          d[idx] = ch; d[idx + 1] = ch; d[idx + 2] = Math.min(255, Math.round(ch * 1.005)); d[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.encoding = THREE.sRGBEncoding;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      if (aniso) tex.anisotropy = aniso;
+      tex.needsUpdate = true;
+      return tex;
+    })();
+
+    _cachedMaps = { kitNormal, kitRough, furNormal, furRough, hoofNormal, hoofRough, ballNormal, ballRough, ballAlbedo };
     return _cachedMaps;
+  }
+
+  // ================== 1b. Detailed 32-Panel Truncated Icosahedron Match Ball ==================
+  function buildMatchBall32Panel(radius, isSoft) {
+    const r = Math.max(0.05, Number(radius) || 0.25);
+    const phi = (1 + Math.sqrt(5)) / 2;
+    // 12 normalized icosahedron vertices (pentagon centers)
+    const icoRaw = [
+      [0, 1, phi], [0, -1, phi], [0, 1, -phi], [0, -1, -phi],
+      [1, phi, 0], [-1, phi, 0], [1, -phi, 0], [-1, -phi, 0],
+      [phi, 0, 1], [-phi, 0, 1], [phi, 0, -1], [-phi, 0, -1]
+    ];
+    const ico = icoRaw.map(v => {
+      const l = Math.hypot(v[0], v[1], v[2]) || 1;
+      return [v[0] / l, v[1] / l, v[2] / l];
+    });
+    const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross3 = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
+    const norm3 = v => {
+      const l = Math.hypot(v[0], v[1], v[2]) || 1;
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    const slerpMix = (a, b, t) => norm3([a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t]);
+    const truncVertex = (a, b) => norm3([a[0] * 2 / 3 + b[0] / 3, a[1] * 2 / 3 + b[1] / 3, a[2] * 2 / 3 + b[2] / 3]);
+
+    // Adjacency: each icosahedron vertex has 5 neighbors with dot ~ 1/sqrt(5) ~ 0.4472
+    const adj = ico.map(() => []);
+    for (let i = 0; i < ico.length; i++) {
+      for (let j = i + 1; j < ico.length; j++) {
+        if (dot3(ico[i], ico[j]) > 0.35) {
+          adj[i].push(j);
+          adj[j].push(i);
+        }
+      }
+    }
+
+    const tangentFrame = n => {
+      const ref = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const u = norm3(cross3(ref, n));
+      const v = norm3(cross3(n, u));
+      return { u, v };
+    };
+
+    // 12 Pentagon corner lists (ordered CCW around n)
+    const pentagons = [];
+    for (let i = 0; i < ico.length; i++) {
+      const n = ico[i];
+      const { u, v } = tangentFrame(n);
+      const sortedNb = adj[i].slice().sort((a, b) => {
+        const va = ico[a], vb = ico[b];
+        return Math.atan2(dot3(va, v), dot3(va, u)) - Math.atan2(dot3(vb, v), dot3(vb, u));
+      });
+      pentagons.push({
+        center: n,
+        corners: sortedNb.map(nb => truncVertex(n, ico[nb]))
+      });
+    }
+
+    // 20 Icosahedron faces -> 20 Hexagon corner lists
+    const hexagons = [];
+    for (let i = 0; i < ico.length; i++) {
+      for (let j = i + 1; j < ico.length; j++) {
+        if (dot3(ico[i], ico[j]) <= 0.35) continue;
+        for (let k = j + 1; k < ico.length; k++) {
+          if (dot3(ico[i], ico[k]) <= 0.35 || dot3(ico[j], ico[k]) <= 0.35) continue;
+          const center = norm3([
+            ico[i][0] + ico[j][0] + ico[k][0],
+            ico[i][1] + ico[j][1] + ico[k][1],
+            ico[i][2] + ico[j][2] + ico[k][2]
+          ]);
+          const e1 = [ico[j][0] - ico[i][0], ico[j][1] - ico[i][1], ico[j][2] - ico[i][2]];
+          const e2 = [ico[k][0] - ico[i][0], ico[k][1] - ico[i][1], ico[k][2] - ico[i][2]];
+          const ordered = dot3(cross3(e1, e2), center) >= 0 ? [i, j, k] : [i, k, j];
+          const [a, b, c] = ordered;
+          hexagons.push({
+            center,
+            corners: [
+              truncVertex(ico[a], ico[b]),
+              truncVertex(ico[b], ico[a]),
+              truncVertex(ico[b], ico[c]),
+              truncVertex(ico[c], ico[b]),
+              truncVertex(ico[c], ico[a]),
+              truncVertex(ico[a], ico[c])
+            ]
+          });
+        }
+      }
+    }
+
+    const edgeSub = isSoft ? 1 : 2;
+    const rings = [
+      { inset: 0.48, radMul: 1.005, bevelMix: 0.0 },
+      { inset: 0.84, radMul: 1.001, bevelMix: 0.08 },
+      { inset: 0.955, radMul: 0.985, bevelMix: 0.55 },
+      { inset: 0.968, radMul: 0.972, bevelMix: 0.72 }
+    ];
+
+    function buildPanelGroupGeo(panels) {
+      const posArr = [];
+      const norArr = [];
+      const uvArr = [];
+
+      const pushVert = (dir, radMul, center, uAxis, vAxis, maxR, bevelMix) => {
+        const px = dir[0] * r * radMul;
+        const py = dir[1] * r * radMul;
+        const pz = dir[2] * r * radMul;
+        posArr.push(px, py, pz);
+        // Smooth radial normal blended outward from panel center at bevel lip for sunlit seam highlights
+        const outDir = norm3([
+          dir[0] * (1 - bevelMix) + (dir[0] - center[0]) * bevelMix * 2.2,
+          dir[1] * (1 - bevelMix) + (dir[1] - center[1]) * bevelMix * 2.2,
+          dir[2] * (1 - bevelMix) + (dir[2] - center[2]) * bevelMix * 2.2
+        ]);
+        norArr.push(outDir[0], outDir[1], outDir[2]);
+        const du = dot3(dir, uAxis) / maxR;
+        const dv = dot3(dir, vAxis) / maxR;
+        uvArr.push(clamp(0.5 + du * 0.47, 0.01, 0.99), clamp(0.5 + dv * 0.47, 0.01, 0.99));
+      };
+
+      const pushTri = (a, b, c) => {
+        pushVert(a.dir, a.radMul, a.center, a.u, a.v, a.maxR, a.bevelMix);
+        pushVert(b.dir, b.radMul, b.center, b.u, b.v, b.maxR, b.bevelMix);
+        pushVert(c.dir, c.radMul, c.center, c.u, c.v, c.maxR, c.bevelMix);
+      };
+
+      for (let pi = 0; pi < panels.length; pi++) {
+        const p = panels[pi];
+        const center = p.center;
+        const corners = p.corners;
+        const { u, v } = tangentFrame(center);
+        let maxR = 0.001;
+        for (let ci = 0; ci < corners.length; ci++) {
+          const d = Math.hypot(dot3(corners[ci], u), dot3(corners[ci], v));
+          if (d > maxR) maxR = d;
+        }
+        // Build perimeter edge points (nSides * edgeSub)
+        const perim = [];
+        const nSides = corners.length;
+        for (let si = 0; si < nSides; si++) {
+          const c0 = corners[si];
+          const c1 = corners[(si + 1) % nSides];
+          for (let ei = 0; ei < edgeSub; ei++) {
+            perim.push(slerpMix(c0, c1, ei / edgeSub));
+          }
+        }
+        const m = perim.length;
+        const ringDirs = rings.map(rg => perim.map(ep => slerpMix(center, ep, rg.inset)));
+
+        // Center fan -> ring 0
+        const cv = { dir: center, radMul: 1.007, center, u, v, maxR, bevelMix: 0 };
+        for (let k = 0; k < m; k++) {
+          const kn = (k + 1) % m;
+          const v1 = { dir: ringDirs[0][k], radMul: rings[0].radMul, center, u, v, maxR, bevelMix: rings[0].bevelMix };
+          const v2 = { dir: ringDirs[0][kn], radMul: rings[0].radMul, center, u, v, maxR, bevelMix: rings[0].bevelMix };
+          pushTri(cv, v1, v2);
+        }
+        // Concentric rings -> outer bevel skirt
+        for (let ri = 0; ri < rings.length - 1; ri++) {
+          const rA = rings[ri], rB = rings[ri + 1];
+          for (let k = 0; k < m; k++) {
+            const kn = (k + 1) % m;
+            const a0 = { dir: ringDirs[ri][k],     radMul: rA.radMul, center, u, v, maxR, bevelMix: rA.bevelMix };
+            const a1 = { dir: ringDirs[ri][kn],    radMul: rA.radMul, center, u, v, maxR, bevelMix: rA.bevelMix };
+            const b0 = { dir: ringDirs[ri + 1][k], radMul: rB.radMul, center, u, v, maxR, bevelMix: rB.bevelMix };
+            const b1 = { dir: ringDirs[ri + 1][kn],radMul: rB.radMul, center, u, v, maxR, bevelMix: rB.bevelMix };
+            pushTri(a0, b0, b1);
+            pushTri(a0, b1, a1);
+          }
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posArr), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norArr), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvArr), 2));
+      geo.computeBoundingSphere();
+      return geo;
+    }
+
+    const seamGeo = new THREE.SphereGeometry(r * 0.976, isSoft ? 20 : 32, isSoft ? 14 : 24);
+    const hexGeo = buildPanelGroupGeo(hexagons);
+    const pentGeo = buildPanelGroupGeo(pentagons);
+    // Inflation valve eyelet positioned slightly off-center on pentagon 0
+    const valveDir = slerpMix(pentagons[0].center, pentagons[0].corners[0], 0.36);
+    const valveGeo = new THREE.TorusGeometry(r * 0.048, r * 0.015, 6, 12);
+    const qV = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(valveDir[0], valveDir[1], valveDir[2]));
+    const mV = new THREE.Matrix4().compose(
+      new THREE.Vector3(valveDir[0] * r * 1.005, valveDir[1] * r * 1.005, valveDir[2] * r * 1.005),
+      qV,
+      new THREE.Vector3(1, 1, 1)
+    );
+    valveGeo.applyMatrix4(mV);
+
+    return {
+      seamGeo,
+      hexGeo,
+      pentGeo,
+      valveGeo,
+      pentCount: pentagons.length,
+      hexCount: hexagons.length
+    };
   }
 
   // ================== 2. Persistent Match Pitch Wear & Snow Track Map (1024x512) ==================
@@ -505,16 +769,15 @@
           if (distBall > 0.001) pushXZ += (dBall / distBall) * ballWeight * 0.09;
           crush = max(crush, ballWeight);
 
-          for (int i = 0; i < 8; i++) {
+          for (int i = 0; i < 16; i++) {
             vec4 ap = uActorPos[i];
-            if (ap.w > 0.05) {
-              vec2 dA = worldXZ - ap.xz;
-              float dLen = length(dA);
-              float actW = (1.0 - smoothstep(0.28, 0.96, dLen)) * (1.0 - smoothstep(0.25, 1.15, ap.y)) * ap.w;
-              if (dLen > 0.001 && actW > 0.005) {
-                pushXZ += (dA / dLen) * actW * 0.11;
-                crush = max(crush, actW);
-              }
+            if (ap.w <= 0.05) break;
+            vec2 dA = worldXZ - ap.xz;
+            float dLen = length(dA);
+            float actW = (1.0 - smoothstep(0.28, 0.96, dLen)) * (1.0 - smoothstep(0.25, 1.15, ap.y)) * ap.w;
+            if (dLen > 0.001 && actW > 0.005) {
+              pushXZ += (dA / dLen) * actW * 0.11;
+              crush = max(crush, actW);
             }
           }
           vCrush = clamp(crush, 0.0, 1.0);
@@ -1075,6 +1338,7 @@
   window.CowballGfxV68 = {
     samplePuddle,
     getActorMaps,
+    buildMatchBall32Panel,
     createPitchWearSystem,
     createGrass3DField,
     createSnowDrifts,

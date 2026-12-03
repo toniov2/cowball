@@ -4,8 +4,18 @@
    - live regions for the goal banner, splash and save warnings; visible keyboard focus ring */
 (function () {
   'use strict';
-  var LABELS = { back: 'Назад', close: 'Закрыть', pause: 'Пауза', resume: 'Продолжить', settings: 'Настройки', menu: 'Меню', kick: 'Удар', pass: 'Пас', sprint: 'Спринт', sw: 'Переключить игрока', cross: 'Навес' };
-  var IDS = { bKick: 'Удар', bPass: 'Пас', bSprint: 'Спринт', bSwitch: 'Переключить игрока', bCross: 'Навес', pauseBtn: 'Пауза' };
+  var LABELS = {
+    back: 'Назад', close: 'Закрыть', pause: 'Пауза', resume: 'Продолжить', settings: 'Настройки',
+    menu: 'Меню', kick: 'Удар', pass: 'Пас', sprint: 'Спринт', sw: 'Переключить игрока', cross: 'Навес',
+    finesse: 'Точный / ловкий удар', shield: 'Укрывание / отбор корпусом', through: 'Разрезающий пас',
+    gkRush: 'Выход вратаря', cycleTactic: 'Сменить тактику', liveTrap: 'Офсайдная ловушка',
+    livePress: 'Командный прессинг', cycleCam: 'Сменить камеру', pauseWeather: 'Пауза смены погоды'
+  };
+  var IDS = {
+    bKick: 'Удар', bPass: 'Пас', bSprint: 'Спринт', bSwitch: 'Переключить игрока', bCross: 'Навес',
+    bFinesse: 'Точный / ловкий удар', bShield: 'Укрывание мяча', bThrough: 'Разрезающий пас', bGkRush: 'Выход вратаря',
+    pauseBtn: 'Пауза', pauseWeatherBtn: 'Пауза погоды'
+  };
   var hasText = function (el) { return /[\p{L}\p{N}]{2,}/u.test((el.textContent || '').trim()); };
   function label(el) {
     if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return;

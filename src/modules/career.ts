@@ -254,8 +254,8 @@ export function createCareerModule(getCore: () => CoreBridgeApi | null, rng: Rng
     if (!ca) {
       body = `<div class="cbFeatureStat">Выбери любой клуб — из топ-5 лиг (АПЛ, Ла Лига, Бундеслига, Серия A, Лига 1), вымышленных команд или созданных вручную. Тебя ждут дивизионы, кубок страны, трансферы и предложения от других клубов.</div>
         ${leagueSelector}${clubSelect}
-        <button class="mi pri" data-a="careerStartV29">${tr('Старт карьеры')}</button>
-        <button class="mi" data-a="careerHistory">${tr('История сезонов')}</button>`;
+        <button class="mi pri cbCareerMainAction" data-a="careerStartV29">${tr('Старт карьеры')}</button>
+        <button class="mi cbCareerMainAction" data-a="careerHistory">${tr('История сезонов')}</button>`;
     } else if (tab === 'overview') {
       const comp = core.getComp() as { done?: boolean } | null;
       const active = Boolean(comp && !comp.done);
@@ -315,10 +315,12 @@ export function createCareerModule(getCore: () => CoreBridgeApi | null, rng: Rng
           <button class="mi ${ca.autoRotate ? 'pri' : ''}" style="width:auto" data-a="careerToggleRotateV71">${ca.autoRotate ? 'Вкл ✓' : 'Выкл'}</button>
         </div></div>
         ${active
-          ? `<button class="mi pri" data-a="careerContinueV29">${tr('Продолжить сезон')}</button>`
-          : `<button class="mi pri" data-a="careerStartV29">${tr(ca.season ? 'Начать следующий сезон' : 'Старт карьеры')}</button>`}
-        <button class="mi" data-a="careerHistory">${tr('История сезонов')}</button>
-        <button class="mi" data-a="careerNewClub">Выбрать другой клуб</button>`;
+          ? `<button class="mi pri cbCareerMainAction" data-a="careerContinueV29">${tr('Продолжить сезон')}</button>`
+          : `<button class="mi pri cbCareerMainAction" data-a="careerStartV29">${tr(ca.season ? 'Начать следующий сезон' : 'Старт карьеры')}</button>`}
+        <div class="cbCareerQuickActions">
+          <button class="mi" data-a="careerHistory">${tr('История сезонов')}</button>
+          <button class="mi" data-a="careerNewClub">Выбрать другой клуб</button>
+        </div>`;
     } else if (tab === 'market') {
       const wages = wageSum(ca);
       let negHtml = '';
@@ -409,7 +411,25 @@ export function createCareerModule(getCore: () => CoreBridgeApi | null, rng: Rng
       body = `<div class="cbFeatureCard"><b>${tr('Задача на сезон')}</b><div class="cbFeatureStat">${tr('Побед')}: ${ca.seasonWins}/${winGoal} · ${tr('Забитых голов')}: ${ca.seasonGoals}/${goalTarget}</div><div class="cbFeatureStat">${tr('Награда за выполнение')}: +1 500 🪙</div><button class="mi pri" data-a="careerClaimBoardV29" ${ready ? '' : 'disabled'}>${ca.boardClaimedSeason === ca.season ? tr('Бонус уже получен') : ready ? tr('Получить бонус бюджета') : tr('Выполни цели в матчах лиги')}</button></div>`;
     }
 
-    core.openFeatureModal('career', 'Карьера клуба', `<div id="cbCareerV29"><div class="cbFeatureStat">Сезон ${ca?.season || 1} · ${ca ? esc(core.teamById(ca.clubId).name) : 'Выбор клуба'} · ${ca ? money(ca.budget) : ''}</div>${ca ? renderNav(tab) : ''}${body}<button class="mi" data-a="featureClose">Закрыть</button></div>`);
+    const clubMeta = ca ? core.teamById(ca.clubId) : null;
+    const headerBanner = ca && clubMeta
+      ? `<div class="c42ClubHeader">
+          <div class="c42ClubBrand">
+            <span class="c42ClubBadge" style="background:linear-gradient(135deg,${clubMeta.c1},${clubMeta.c2})">${esc(clubMeta.code)}</span>
+            <div>
+              <strong>${esc(clubMeta.name)}</strong>
+              <small>${esc(LEAGUE_LABELS[ca.leagueId] || 'Лига')} · Сезон ${Math.max(1, ca.season)} · Дивизион ${ca.division}</small>
+            </div>
+          </div>
+          <div class="c42ClubPills">
+            <span class="c42StatPill coin">${money(ca.budget)}</span>
+            <span class="c42StatPill">💵 ${wageSum(ca)}/${ca.wageCap}</span>
+            <span class="c42StatPill">⚡ Уст. ${Math.round(ca.squadFatigue || 0)}%</span>
+          </div>
+        </div>`
+      : `<div class="c42ClubHeader"><div class="c42ClubBrand"><span class="c42ClubBadge">🏆</span><div><strong>Новая карьера</strong><small>Выбери клуб и начни сезон</small></div></div></div>`;
+
+    core.openFeatureModal('career', 'Карьера клуба', `<div id="cbCareerV29">${headerBanner}${ca ? renderNav(tab) : ''}<div class="cbCareerBody">${body}</div><div class="cbCareerFooter"><button class="mi" data-a="featureClose">Закрыть</button></div></div>`);
   }
 
   function startSeasonForClub(clubId: string, preserveCareer = true): void {
