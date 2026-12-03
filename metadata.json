@@ -1,0 +1,6 @@
+{
+  "name": "Cowball",
+  "description": "Cowball — 3D football game with cows: quick matches, tournaments, club career, Ultimate Team, training drills, and local/online multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

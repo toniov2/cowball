@@ -1,0 +1,213 @@
+import { Rng } from './core/rng';
+import { FixedStepLoop } from './core/loop';
+import { Fsm } from './core/fsm';
+import { GAME_STATES, isGameState, type GameState } from './core/game-states';
+import { migrate } from './save/migrations';
+import { listHistory, readLatest, writeSnapshot } from './save/storage';
+import { initI18n, t } from './i18n';
+import { Profiler } from './perf/profiler';
+import { recommendTier, type Tier } from './perf/quality';
+import { createSimClient } from './workers';
+import { runJob } from './sim/tournament';
+import { createCowballEngine, type CowballEngineApi } from './engine';
+import type { CoreBridgeApi, CowballModulesRegistry } from './modules/bridge';
+import * as traitsMod from './modules/traits';
+import * as settingsMod from './modules/settings';
+import { createCareerModule } from './modules/career';
+import { createUtModule } from './modules/ut';
+import { createNetModule, type NetRuntimeHooks } from './modules/net';
+import { createModesModule } from './modules/modes';
+
+interface LegacyHook {
+  renderer?: { info?: unknown };
+  onState?: (from: string, to: string) => void;
+  onSave?: (payload: string) => void;
+  onFrame?: (ms: number) => void;
+}
+type Win = Window & {
+  CowballV2Hook?: LegacyHook;
+  Cowball2?: unknown;
+  CowballEngine?: CowballEngineApi;
+  CowballModules?: CowballModulesRegistry & {
+    attachNetHooks?: (hooks: NetRuntimeHooks) => void;
+  };
+  CowballTest?: { state: string; settings(): { lang?: string; gfx?: string } };
+  __cbErrors?: unknown[];
+};
+const w = window as Win;
+
+const log = (e: unknown) => {
+  (w.__cbErrors ??= []).push(String(e));
+};
+const fsm = new Fsm<GameState>('menu');
+const profiler = new Profiler();
+const engine = createCowballEngine();
+w.CowballEngine = engine;
+const hook: LegacyHook = (w.CowballV2Hook ??= {});
+const saveStatus = { mirrored: 0, rejected: 0, lastError: '' as string, restored: false };
+
+const simRng = new Rng(0x434f5742);
+const fxRng = new Rng(0x9e3779b9);
+
+let coreApi: CoreBridgeApi | null = null;
+let netHooks: NetRuntimeHooks | null = null;
+
+const careerMod = createCareerModule(() => coreApi, simRng);
+const utMod = createUtModule(() => coreApi, simRng);
+const netMod = createNetModule(() => netHooks);
+const modesMod = createModesModule(
+  () => coreApi,
+  (coins, reason) => utMod.addRewardCoins(coins, reason),
+);
+
+const allActions: Record<string, (d?: Record<string, unknown>) => unknown> = {
+  ...careerMod.actions,
+  ...utMod.actions,
+  ...netMod.actions,
+  ...modesMod.actions,
+};
+
+let utIntervalId = 0;
+
+const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHooks) => void } = {
+  ready: true,
+  rng: {
+    sim: simRng,
+    fx: fxRng,
+    reseed(seed: number) {
+      simRng.state = Number(seed) >>> 0 || 1;
+    },
+    next() {
+      return simRng.next();
+    },
+    fxNext() {
+      return fxRng.next();
+    },
+  },
+  createFixedLoop(stepSec = 1 / 60) {
+    return new FixedStepLoop({ step: stepSec });
+  },
+  traits: traitsMod as unknown as Record<string, unknown>,
+  settings: settingsMod as unknown as Record<string, unknown>,
+  career: careerMod as unknown as Record<string, unknown>,
+  ut: utMod as unknown as Record<string, unknown>,
+  net: netMod as unknown as Record<string, unknown>,
+  modes: modesMod as unknown as Record<string, unknown>,
+  core: null,
+  attachCore(api: CoreBridgeApi) {
+    coreApi = api;
+    registry.core = api;
+    utMod.ensureUt();
+    if (!utIntervalId) {
+      utIntervalId = window.setInterval(() => {
+        if (!document.hidden) utMod.tickBackground();
+      }, 2000);
+    }
+    window.setTimeout(() => netMod.tryAutoJoinUrl(), 80);
+  },
+  attachNetHooks(hooks: NetRuntimeHooks) {
+    netHooks = hooks;
+  },
+  actions: allActions,
+};
+
+w.CowballModules = registry;
+window.dispatchEvent(new Event('cowball-modules-ready'));
+
+document.addEventListener('input', (e) => {
+  careerMod.onDocumentChange(e);
+  utMod.onDocumentInput(e);
+  netMod.onDocumentInput(e);
+  modesMod.onDocumentInput(e);
+});
+
+document.addEventListener('change', (e) => {
+  careerMod.onDocumentChange(e);
+  utMod.onDocumentChange(e);
+  netMod.onDocumentChange(e);
+  modesMod.onDocumentChange(e);
+});
+
+document.addEventListener('keydown', (e) => {
+  netMod.onDocumentKeydown(e);
+});
+
+hook.onState = (_from, to) => {
+  if (isGameState(to)) fsm.observe(to);
+};
+hook.onFrame = (ms) => {
+  profiler.recordFrame(ms);
+};
+hook.onSave = (payload) => {
+  const r = migrate(
+    (() => {
+      try {
+        return JSON.parse(payload);
+      } catch {
+        return null;
+      }
+    })(),
+  );
+  if (!r.ok) {
+    saveStatus.rejected++;
+    saveStatus.lastError = r.error;
+    log('save rejected: ' + r.error);
+    return;
+  }
+  writeSnapshot(JSON.stringify(r.save)).then(() => {
+    saveStatus.mirrored++;
+  }, log);
+};
+if (w.CowballTest && isGameState(w.CowballTest.state)) fsm.observe(w.CowballTest.state);
+
+async function restoreIfLost(): Promise<void> {
+  let has: boolean;
+  try {
+    has = !!localStorage.getItem('cowball');
+  } catch {
+    return;
+  }
+  if (has || sessionStorage.getItem('cb2-restored')) return;
+  const snap = await readLatest();
+  if (!snap) return;
+  localStorage.setItem('cowball', snap.json);
+  sessionStorage.setItem('cb2-restored', '1');
+  saveStatus.restored = true;
+  location.reload();
+}
+
+const sim = createSimClient();
+
+async function boot() {
+  profiler.getRenderer = () => hook.renderer as { info?: never } | undefined;
+  profiler.start();
+  engine.tacticalWorker.init();
+  let lang = 'ru';
+  try {
+    lang = w.CowballTest?.settings().lang ?? JSON.parse(localStorage.getItem('cowball') || '{}').lang ?? 'ru';
+  } catch (e) {
+    log(e);
+  }
+  await initI18n(lang);
+  await restoreIfLost().catch(log);
+}
+
+w.Cowball2 = {
+  version: '72.0',
+  states: GAME_STATES,
+  fsm,
+  Rng,
+  FixedStepLoop,
+  sim: { run: runJob, client: sim },
+  engine,
+  save: { migrate, readLatest, listHistory, status: saveStatus },
+  perf: {
+    profiler,
+    snapshot: () => profiler.snapshot(),
+    recommend: (current?: Tier) =>
+      recommendTier(current ?? ((w.CowballTest?.settings().gfx as Tier) || 'ultra'), profiler.stats.report()),
+  },
+  t,
+};
+
+boot().catch(log);

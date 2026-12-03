@@ -1,0 +1,30 @@
+/* Cowball v49 — Unbounded + Manrope rounded ceremony overlay (opening / closing) */
+#cbCeremony{position:fixed;inset:0;z-index:5000;background:#0f1115;color:#f8fafc;overflow:hidden;font-family:Manrope,system-ui,sans-serif;opacity:1;transition:opacity .45s cubic-bezier(.22,1,.36,1);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cbCeremony.out{opacity:0;pointer-events:none}
+#cbCeremony .cbcCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cbCeremony .cbcVig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.68) 100%)}
+#cbCeremony .cbcFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;mix-blend-mode:screen}
+#cbCeremony .cbcBar{position:absolute;left:0;right:0;height:6vh;background:#0a0c10;border-bottom:1px solid rgba(255,255,255,.06);pointer-events:none}
+#cbCeremony .cbcBarT{top:0}#cbCeremony .cbcBarB{bottom:0;border-bottom:0;border-top:1px solid rgba(255,255,255,.06)}
+#cbCeremony .cbcTitle{position:absolute;left:0;right:0;top:calc(8.5vh + env(safe-area-inset-top,0px));text-align:center;padding:0 16px;pointer-events:none}
+#cbCeremony .cbcKick{font:700 clamp(12px,2.2vw,16px)/1.2 Manrope,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:#22c55e;opacity:0;transform:translate3d(0,-10px,0);transition:opacity .65s ease,transform .65s cubic-bezier(.22,1,.36,1)}
+#cbCeremony .cbcHead{margin:.35em 0 0;font:800 clamp(20px,4.8vw,46px)/1.1 Unbounded,Manrope,sans-serif;letter-spacing:-.02em;text-shadow:0 4px 24px rgba(0,0,0,.8);opacity:0;transform:scale(1.04);transition:opacity .7s ease,transform .8s cubic-bezier(.22,1,.36,1),font-size .5s ease}
+#cbCeremony .cbcHead.small{font-size:clamp(15px,3vw,28px)}
+#cbCeremony .cbcSub{margin:.55em 0 0;font:600 clamp(13px,2.4vw,19px)/1.3 Manrope,sans-serif;letter-spacing:.08em;color:#cbd5e1;text-shadow:0 2px 12px #000;opacity:0;transition:opacity .65s ease}
+#cbCeremony .cbcSub.go{font-family:Unbounded,Manrope,sans-serif;font-weight:700;font-size:clamp(17px,3.6vw,32px);color:#22c55e;letter-spacing:.02em}
+#cbCeremony .on{opacity:1!important;transform:none!important}
+#cbCeremony .cbcCards{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:58%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-start;gap:10px;pointer-events:none;max-width:42vw}
+#cbCeremony .cbcCard{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:16px;background:#181b22;border:1px solid color-mix(in srgb,var(--c) 55%,rgba(255,255,255,.1));box-shadow:0 8px 24px rgba(0,0,0,.55);animation:cbcIn .55s cubic-bezier(.22,1,.36,1) both}
+#cbCeremony .cbcCard i{font-style:normal;font-size:clamp(20px,3.2vw,28px)}
+#cbCeremony .cbcCard div{min-width:0}
+#cbCeremony .cbcCard b{display:block;overflow-wrap:anywhere;font:700 clamp(13px,2.1vw,17px)/1.2 Unbounded,Manrope,sans-serif}
+#cbCeremony .cbcCard small{display:block;font:600 clamp(10px,1.7vw,12px)/1.2 Manrope,sans-serif;color:#94a3b8;letter-spacing:.06em;text-transform:uppercase}
+#cbCeremony .cbcChamp{position:absolute;left:0;right:0;bottom:calc(8.5vh + env(safe-area-inset-bottom,0px));text-align:center;padding:0 12px;opacity:0;transform:translate3d(0,18px,0) scale(.97);transition:opacity .65s ease,transform .7s cubic-bezier(.22,1,.36,1);pointer-events:none}
+#cbCeremony .cbcChamp small{display:block;font:700 clamp(14px,3vw,26px)/1.1 Unbounded,Manrope,sans-serif;letter-spacing:.08em;color:#eab308;text-shadow:0 4px 16px #000}
+#cbCeremony .cbcChamp b{display:block;margin-top:.2em;font:800 clamp(17px,4vw,42px)/1.08 Unbounded,Manrope,sans-serif;color:#f8fafc;text-shadow:0 4px 20px #000}
+#cbCeremony .cbcChamp em{display:block;margin-top:.35em;font:600 clamp(11px,1.9vw,15px)/1.3 Manrope,sans-serif;font-style:normal;letter-spacing:.1em;color:#cbd5e1;text-transform:uppercase}
+#cbCeremony .cbcSkip{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px));z-index:3;border:1px solid rgba(255,255,255,.16);background:#181b22;color:#f8fafc;border-radius:14px;padding:9px 16px;font:700 13px Manrope,sans-serif;letter-spacing:.04em;cursor:pointer;min-height:40px;transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .2s ease,background-color .2s ease}
+#cbCeremony .cbcSkip:hover{background:#20242d;border-color:#22c55e;transform:translate3d(0,-1px,0)}
+@keyframes cbcIn{from{opacity:0;transform:translate3d(0,14px,0) scale(.96)}to{opacity:1;transform:none}}
+@media (max-height:430px){#cbCeremony .cbcBar{height:4vh}#cbCeremony .cbcTitle{top:6vh}#cbCeremony .cbcChamp{bottom:6vh}#cbCeremony .cbcChamp em{display:none}}
+@media (prefers-reduced-motion:reduce){#cbCeremony{display:none}}
