@@ -716,7 +716,7 @@ export function createUtModule(getCore: () => CoreBridgeApi | null, rng: Rng) {
     const s = U.stats;
     return `<div class="uxGrid">
  <div class="uxHero"><h2>Матчи</h2><p class="help">Играй составом на движке Cowball. Победа — до 450 🪙, плюс опыт клуба.</p>
- <div class="uxRow"><button class="uxb pri" data-a="utPlay" data-v="friendly">Товарищеский</button><button class="uxb" data-a="utPlay" data-v="division">Дивизион ${U.division}</button><button class="uxb" data-a="utPlay" data-v="cup">Кубок ${(s.cupRun || 0) + 1}/3</button></div></div>
+ <div class="uxRow wrap"><button class="uxb pri" data-a="utPlay" data-v="friendly">Товарищеский</button><button class="uxb" data-a="utPlay" data-v="division">Дивизион ${U.division}</button><button class="uxb" data-a="utPlay" data-v="cup">Кубок ${(s.cupRun || 0) + 1}/3</button></div></div>
  <div class="uxTile" data-a="uxTab" data-v="squad"><i>⚽</i><b>Состав</b><small>${U.formation} · химия ${uxChem().total}/33</small></div>
  <div class="uxTile" data-a="uxTab" data-v="sbc"><i>🧩</i><b>ИПК (SBC)</b><small>Обменяй лишние карты на паки и Героев</small></div>
  <div class="uxTile" data-a="uxTab" data-v="evo"><i>🧬</i><b>Эволюция</b><small>Прокачай рейтинг и талант игрока (${s.evoDone || 0})</small></div>
@@ -787,7 +787,7 @@ export function createUtModule(getCore: () => CoreBridgeApi | null, rng: Rng) {
       <div class="sbcMain">
         <div class="uxPanel">
           <div class="sbcHeader"><div><h3>${uxE(def.title)}</h3><p class="help sm">${uxE(def.desc)}</p></div><span class="pill">Награда: ${uxE(def.rewardText)}</span></div>
-          <div class="sbcSlots">
+          <div class="sbcSlotsRow">
             ${Array.from({ length: def.count }, (_, idx) => {
               const card = chosen[idx];
               return card

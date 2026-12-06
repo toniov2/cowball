@@ -1,5 +1,10 @@
-import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import './index.css';
-
-createRoot(document.getElementById('root')!).render(<App />);
+import './styles/cowball-fonts.css';
+import './styles/cowball.css';
+import './styles/cowball-v45.css';
+import './styles/cowball-v46.css';
+import './styles/cowball-v47-ui.css';
+import './styles/cowball-v49-ceremony.css';
+import './styles/cowball-v72.css';
+import './assets';
+import './legacy/boot';
+import './main.ts';

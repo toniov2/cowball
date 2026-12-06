@@ -1,52 +1,23 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { defineConfig } from 'vitest/config';
+import path from "path";
+import { fileURLToPath } from "url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import { viteSingleFile } from "vite-plugin-singlefile";
 
-const STATIC_ENTRIES = ['assets', 'styles', 'js', 'sw.js', 'manifest.webmanifest'];
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-export default defineConfig(() => {
-  return {
-    plugins: [
-      {
-        name: 'copy-cowball-static-assets',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          if (!fs.existsSync(distDir)) {
-            return;
-          }
-          for (const entry of STATIC_ENTRIES) {
-            const srcPath = path.resolve(__dirname, entry);
-            const destPath = path.resolve(distDir, entry);
-            if (fs.existsSync(srcPath)) {
-              fs.cpSync(srcPath, destPath, { recursive: true, force: true });
-            }
-          }
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distSrcAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distSrcAssets, { recursive: true, force: true });
-          }
-        },
-      },
-    ],
-    resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss(), viteSingleFile()],
+  server: {
+    port: 3000,
+    host: "0.0.0.0",
+  },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src"),
     },
-    test: {
-      include: ['tests/unit/**/*.test.ts'],
-    },
-    server: {
-      host: '0.0.0.0',
-      port: 3000,
-      allowedHosts: true as const,
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
-    },
-  };
+  },
 });

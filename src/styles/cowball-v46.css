@@ -1,0 +1,80 @@
+/* Cowball LiveBall.sx: плавные однократные GPU-анимации и современные скругления */
+@keyframes cb46In{from{opacity:0;transform:translate3d(0,14px,0) scale(.984)}to{opacity:1;transform:none}}
+@keyframes cb46Pop{from{opacity:0;transform:translate3d(0,10px,0) scale(.97)}to{opacity:1;transform:none}}
+
+/* --- общие кнопки и карточки --- */
+.mi,.uxb,.nxB{position:relative;overflow:hidden;transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease,box-shadow .22s ease}
+.mi:hover,.uxb:hover,.nxB:hover{transform:translate3d(0,-2px,0)}
+.mi:active,.uxb:active,.nxB:active{transform:translate3d(0,0,0) scale(.978);transition-duration:.12s}
+.mi.pri::after,.uxb.pri::after,.nxB.pri::after{display:none!important}
+.mi.pri,.uxb.pri,.nxB.pri{animation:none!important}
+
+/* --- Ultimate Team --- */
+#sc-ut .uxTabs button{transition:transform .2s cubic-bezier(.22,1,.36,1),background-color .2s ease,color .2s ease,border-color .2s ease}
+#sc-ut .uxTabs button:hover{transform:translate3d(0,-1px,0)}
+#sc-ut .uxTile,#sc-ut .uxPack,#sc-ut .uxLot,#sc-ut .uxClub,#sc-ut .uxSlot{transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease}
+#sc-ut .uxTile:hover,#sc-ut .uxPack:hover,#sc-ut .uxLot:hover,#sc-ut .uxClub:hover{transform:translate3d(0,-2px,0);border-color:var(--acc,#22c55e)}
+#sc-ut .uxBar>*,#sc-ut .uxScore{transition:width .36s cubic-bezier(.22,1,.36,1)}
+
+/* --- Игра по сети --- */
+#sc-net .nxPanel,#sc-net .nxHero,#sc-net .nxQuick,#sc-net .nxFeat,#sc-net .nxRow{transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease}
+#sc-net .nxPanel:hover,#sc-net .nxQuick:hover,#sc-net .nxFeat:hover{transform:translate3d(0,-2px,0);border-color:var(--acc,#22c55e)}
+#sc-net .nxIn{transition:border-color .2s ease,background-color .2s ease}
+#sc-net .nxIn:focus{border-color:var(--acc,#22c55e);outline:0}
+
+/* --- общий вид экранов --- */
+#sc-ut .ux,#sc-net .nxWrap{font-family:var(--f)}
+#sc-ut .uxPanel,#sc-net .nxPanel{border-radius:18px}
+
+/* --- плавные hover-сдвиги в главном меню (без JS pointermove) --- */
+.tiles>*{transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease,box-shadow .22s ease}
+.tiles>*:hover{transform:translate3d(0,-2px,0)}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *::after{animation:none!important;transition:none!important}
+html[data-anim="reduced"] .scr.menu-enter:not(.cb-interacted),
+html[data-anim="reduced"] .scr.menu-enter:not(.cb-interacted) *{animation-duration:.14s!important;animation-delay:0ms!important}
+
+/* Единая плавная однократная анимация открытия панелей и карточек (без мерцания подложки .scr) */
+.scr.menu-enter:not(.cb-interacted){animation:none!important}
+.scr.menu-enter:not(.cb-interacted) .panel,
+.scr.menu-enter:not(.cb-interacted) .wcol,
+.scr.menu-enter:not(.cb-interacted) .col>.in{animation:cb46In .32s cubic-bezier(.22,1,.36,1) both}
+.scr.menu-enter:not(.cb-interacted) :is(.tc,.cc,.opt,.mrow,.hubCardV56,.utTile,.utPack,.utPanel,.utStat,.nxHero,.nxPanel,.nxT,.tfoot .mi,.hubbtns .mi,.panel .mi,#tiles .mi){animation:cb46Pop .3s cubic-bezier(.22,1,.36,1) both}
+.scr.menu-enter:not(.cb-interacted) :is(.tc,.cc,.opt,.mrow,.hubCardV56,.utTile,.utPack,.utPanel,.utStat,.nxPanel,.nxT,.panel .mi,#tiles .mi):nth-child(4n+2){animation-delay:26ms}
+.scr.menu-enter:not(.cb-interacted) :is(.tc,.cc,.opt,.mrow,.hubCardV56,.utTile,.utPack,.utPanel,.utStat,.nxPanel,.nxT,.panel .mi,#tiles .mi):nth-child(4n+3){animation-delay:52ms}
+.scr.menu-enter:not(.cb-interacted) :is(.tc,.cc,.opt,.mrow,.hubCardV56,.utTile,.utPack,.utPanel,.utStat,.nxPanel,.nxT,.panel .mi,#tiles .mi):nth-child(4n+4){animation-delay:78ms}
+
+/* После первого взаимодействия внутри экрана любые входные анимации выключены */
+.scr.cb-interacted,
+.scr.cb-interacted .panel,.scr.cb-interacted .wcol,.scr.cb-interacted .col>.in,
+.scr.cb-interacted :is(.opt,.mrow,.korow,.utPanel,.utStat,.trophy,.tc,.cc,.lf,.stats tr,.tb tr,.hubCardV56,.cb47LeagueWrap,.cb47LeagueCard,.cb47LeagueHead,.cb47CareerSummary,.mi,.utTile,.utPack,.nxPanel,.nxHero,.nxT),
+.scr.cb-interacted #netBody>*,
+.scr.cb-interacted .uxBody.ani :is(.uxTile,.uxPanel,.uxPack,.uxObj,.uxCw,.uxLot,.uxHero){animation:none!important}
+
+/* Saved touch-button positions use the full viewport while retaining the size slider. */
+#tbtns.custom-layout{position:fixed!important;inset:0!important;left:0!important;right:0!important;bottom:auto!important;width:auto!important;height:auto!important;z-index:60}
+#tbtns.custom-layout .tbtn{position:fixed!important;left:calc(var(--cx,50)*1vw)!important;top:calc(var(--cy,50)*1vh)!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important}
+#tbtns.custom-layout .tbtn.on{transform:translate(-50%,-50%) scale(.94)!important}
+#tbtns.custom-layout .tbtn:hover{transform:translate(-50%,-50%) translateY(-2px)!important}
+
+/* Layout editor: interactive drag targets, selected ring, size sliders, swap & mirror */
+html.controls-editor-open #tbtns{display:block!important;position:fixed!important;inset:0!important;left:0!important;right:0!important;bottom:auto!important;width:auto!important;height:auto!important;opacity:1!important;z-index:2001!important}
+html.controls-editor-open #tbtns .tbtn{z-index:2002!important;cursor:grab;pointer-events:auto!important}
+html.controls-editor-open #tbtns .tbtn:active{cursor:grabbing}
+html.controls-editor-open #tbtns .tbtn.is-selected{outline:3px solid var(--acc,#22c55e)!important;outline-offset:3px!important;box-shadow:0 0 0 4px rgba(34,197,94,.24),0 10px 24px rgba(0,0,0,.6)!important;z-index:2003!important}
+#controlsEditorV46{position:fixed;inset:0;background:rgba(10,13,18,.88);z-index:2000;pointer-events:auto}
+.controlsEditorBarV46{position:absolute;z-index:2004;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(780px,calc(100vw - 16px));display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-top:2px solid var(--acc,#22c55e);border-radius:16px;background:#181b22;box-shadow:0 18px 46px rgba(0,0,0,.58);color:#f8fafc;max-height:46dvh;overflow-y:auto}
+.ceHeadV80{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ceHeadV80 b{display:block;font-size:13.5px;font-family:var(--fd)}
+.ceHeadV80 small{display:block;margin-top:2px;color:#94a3b8;font-size:11px}
+.ceBtnsV80{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ceBtnsV80 .mi{width:auto!important;min-height:34px!important;padding:6px 10px!important;font-size:11px!important}
+.ceSlidersV80{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ceFieldV80{display:flex;flex-direction:column;gap:4px;padding:7px 9px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.ceFieldTopV80{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:#cbd5e1}
+.ceFieldTopV80 em{font-style:normal;color:var(--acc,#22c55e);font-variant-numeric:tabular-nums}
+.ceRangeV80{width:100%;accent-color:var(--acc,#22c55e);height:20px;cursor:pointer}
+@media(max-width:540px){.ceSlidersV80{grid-template-columns:1fr}.ceBtnsV80 .mi{flex:1 1 auto}}
+@media(max-height:440px){.controlsEditorBarV46{padding:8px 10px;gap:5px;max-height:42dvh}.ceHeadV80 small{display:none}.ceFieldV80{padding:5px 8px}}
+

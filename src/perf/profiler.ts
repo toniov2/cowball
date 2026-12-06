@@ -14,7 +14,7 @@ export class FrameStats {
   private count = 0;
   private sum = 0;
 
-  constructor(private readonly cap = 240) {
+  constructor(cap = 240) {
     const size = Math.max(1, cap);
     this.buf = new Float64Array(size);
     this.scratch = new Float64Array(size);
