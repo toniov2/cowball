@@ -143,6 +143,7 @@ export interface CowballModulesRegistry {
   replay: Record<string, unknown>;
   i18nDict: Record<string, unknown>;
   audioAssets: Record<string, unknown>;
+  matchTelemetry?: Record<string, unknown>;
   core: CoreBridgeApi | null;
   attachCore: (api: CoreBridgeApi) => void;
   actions: Record<string, (d?: Record<string, unknown>) => unknown>;

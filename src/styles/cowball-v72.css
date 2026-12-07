@@ -331,7 +331,7 @@
   background-image: linear-gradient(100deg, rgba(6, 9, 15, 0.94) 0%, rgba(10, 14, 22, 0.82) 30%, rgba(10, 14, 22, 0.34) 50%, rgba(10, 14, 22, 0.04) 72%, rgba(10, 14, 22, 0) 86%) !important;
 }
 #sc-home .col {
-  width: min(44vw, 456px) !important;
+  width: min(46vw, 532px) !important;
   height: 100%;
   padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)) !important;
   justify-content: center;
@@ -661,7 +661,7 @@
   align-items: flex-start !important;
   justify-content: center !important;
   min-height: 40px !important;
-  padding: 6px 8px 6px 9px !important;
+  padding: 6px 6px 6px 8px !important;
   border-radius: 4px !important;
   background: rgba(15, 21, 32, 0.92) !important;
   background-image: none !important;
@@ -669,7 +669,7 @@
   border-left: 2px solid rgba(255, 255, 255, 0.16) !important;
   box-shadow: none !important;
   color: #f8fafc !important;
-  font-size: 11px !important;
+  font-size: 10.5px !important;
   font-weight: 800 !important;
   line-height: 1.15 !important;
   min-width: 0;
@@ -1835,12 +1835,12 @@ html[data-access="reduced"] * {
 }
 
 /* Clearance for top-left universal close button (#cbUniversalCloseV43) on laptops, tablets & phones */
-@media (max-width: 1120px) {
+@media (max-width: 1120px), (hover: none), (pointer: coarse) {
   .wcol > .ttl,
   #sc-ut .uxTop,
   #sc-author .logo,
   #sc-ward .ttl {
-    padding-left: 48px !important;
+    padding-left: 56px !important;
     min-height: 40px;
   }
 }
@@ -2295,11 +2295,9 @@ html[data-access="reduced"] * {
   }
   #sc-teams .tfoot {
     padding: 6px 2px 2px !important;
-    position: sticky;
-    bottom: 0;
-    background: #0b0f17;
+    position: static !important;
+    background: transparent;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
-    z-index: 4;
   }
   #sc-teams .tfoot .mi {
     min-height: 36px !important;
@@ -2441,6 +2439,142 @@ html[data-access="reduced"] * {
     font-size: 10px !important;
   }
 }
+
+/* =====================================================================
+   v81: Active Sprint Stamina Bar in #pName, Shot Telemetry & Goal Meta
+   ===================================================================== */
+#pName:not(.hide) {
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 3px !important;
+  padding-bottom: 5px !important;
+}
+.cbPNameRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cbPNameRow > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cbStamTrack {
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#pNameStamFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: #b8ff3d;
+  transition: width 0.12s linear, background-color 0.2s ease;
+}
+#pName.stam-mid #pNameStamFill {
+  background: #facc15;
+}
+#pName.stam-low #pNameStamFill {
+  background: #f87171;
+}
+.chip.chip-shot {
+  border-left-color: #38bdf8;
+  color: #e0f2fe;
+}
+.gb .gs-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72em;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.03em;
+  color: #cbd5e1;
+  opacity: 0.92;
+}
+
+/* =====================================================================
+   v82: Authoritative HUD Stacking (#pName above #chips) & Short-Landscape Team Picker
+   ===================================================================== */
+#pName:not(.hide) {
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px) !important;
+  left: max(16px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  max-width: min(380px, calc(100vw - 236px)) !important;
+  z-index: 6 !important;
+}
+#chips {
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px) !important;
+  left: max(16px, env(safe-area-inset-left)) !important;
+  max-width: calc(100vw - 236px) !important;
+  z-index: 5 !important;
+}
+body.has-pname #chips,
+body:has(#pName:not(.hide)) #chips {
+  top: calc(max(10px, env(safe-area-inset-top)) + 92px) !important;
+}
+
+@media (max-width: 960px), (max-height: 560px) {
+  #pName:not(.hide) {
+    top: calc(max(8px, env(safe-area-inset-top)) + 42px) !important;
+    left: max(8px, env(safe-area-inset-left)) !important;
+    max-width: calc(100vw - clamp(128px, 20vw, 178px)) !important;
+    font-size: 11px !important;
+    padding: 3px 10px 4px !important;
+  }
+  #chips {
+    top: calc(max(8px, env(safe-area-inset-top)) + 42px) !important;
+    left: max(8px, env(safe-area-inset-left)) !important;
+    max-width: calc(100vw - clamp(128px, 20vw, 178px)) !important;
+    gap: 4px !important;
+  }
+  body.has-pname #chips,
+  body:has(#pName:not(.hide)) #chips {
+    top: calc(max(8px, env(safe-area-inset-top)) + 82px) !important;
+  }
+}
+@media (max-width: 520px) {
+  #pName:not(.hide) {
+    max-width: calc(100vw - 136px) !important;
+  }
+  #chips {
+    max-width: calc(100vw - 136px) !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+  }
+  #v21Radar {
+    width: 96px !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+  }
+}
+
+/* Keep #sc-teams scrollable & roomy across landscape phones/tablets up to 620px height */
+@media (max-height: 620px) and (min-width: 520px) {
+  #sc-teams .wcol {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 5px !important;
+  }
+  #sc-teams #teamGrid {
+    flex: 0 0 auto !important;
+    min-height: 176px !important;
+    overflow-y: visible !important;
+  }
+  #sc-teams .tfoot {
+    position: static !important;
+    background: transparent;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 6px 2px 2px !important;
+  }
+}
+
+
 
 
 

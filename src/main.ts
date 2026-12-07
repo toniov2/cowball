@@ -20,6 +20,7 @@ import { createModesModule } from './modules/modes';
 import { createReplayModule } from './modules/replay';
 import * as i18nDictMod from './modules/i18n-dict';
 import { createCowballAssetAudio } from './modules/audio-assets';
+import * as matchTelemetryMod from './core/matchTelemetry';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -36,8 +37,10 @@ type Win = Window & {
   };
   CowballTest?: { state: string; settings(): { lang?: string; gfx?: string } };
   __cbErrors?: unknown[];
+  __cbBootStarted?: boolean;
 };
 const w = window as Win;
+w.__cbBootStarted = true;
 
 const log = (e: unknown) => {
   (w.__cbErrors ??= []).push(String(e));
@@ -101,6 +104,7 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   replay: replayMod as unknown as Record<string, unknown>,
   i18nDict: i18nDictMod as unknown as Record<string, unknown>,
   audioAssets: audioAssetsMod as unknown as Record<string, unknown>,
+  matchTelemetry: matchTelemetryMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;
@@ -170,17 +174,23 @@ hook.onSave = (payload) => {
 if (w.CowballTest && isGameState(w.CowballTest.state)) fsm.observe(w.CowballTest.state);
 
 async function restoreIfLost(): Promise<void> {
-  let has: boolean;
+  let has = false;
+  let alreadyRestored = false;
   try {
     has = !!localStorage.getItem('cowball');
+    alreadyRestored = !!sessionStorage.getItem('cb2-restored');
   } catch {
     return;
   }
-  if (has || sessionStorage.getItem('cb2-restored')) return;
+  if (has || alreadyRestored) return;
   const snap = await readLatest();
   if (!snap) return;
-  localStorage.setItem('cowball', snap.json);
-  sessionStorage.setItem('cb2-restored', '1');
+  try {
+    localStorage.setItem('cowball', snap.json);
+    sessionStorage.setItem('cb2-restored', '1');
+  } catch {
+    return;
+  }
   saveStatus.restored = true;
   location.reload();
 }
@@ -193,12 +203,19 @@ async function boot() {
   engine.tacticalWorker.init();
   let lang = 'ru';
   try {
-    lang = w.CowballTest?.settings().lang ?? JSON.parse(localStorage.getItem('cowball') || '{}').lang ?? 'ru';
-  } catch (e) {
-    log(e);
+    lang = w.CowballTest?.settings().lang ?? 'ru';
+    if (!w.CowballTest?.settings().lang && typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('cowball');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.lang === 'string') lang = parsed.lang;
+      }
+    }
+  } catch {
+    // Blocked or corrupt storage gracefully falls back to Russian default.
   }
   await initI18n(lang);
-  await restoreIfLost().catch(log);
+  await restoreIfLost().catch(() => undefined);
 }
 
 w.Cowball2 = {

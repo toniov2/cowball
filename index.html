@@ -14,6 +14,13 @@
 <meta property="og:title" content="Cowball — 3D футбол с коровами">
 <meta property="og:description" content="Cowball — 3D football game with cows: quick matches, tournaments, club career, Ultimate Team, and local/online multiplayer.">
 <meta property="og:type" content="website">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a1020;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif}
+  .hide,.scr.hide{display:none!important}
+  #splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#070b12;color:#f8fafc;font:700 22px/1.35 system-ui,-apple-system,sans-serif}
+  #splash .cb-boot-warn{max-width:520px;padding:16px 20px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:#121826;font-size:15px;font-weight:500;line-height:1.5;color:#cbd5e1}
+  #splash .cb-boot-warn strong{display:block;margin-bottom:6px;font-size:18px;color:#b8ff3d}
+</style>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -236,5 +243,19 @@
 <div id="rot">Поверни телефон горизонтально</div>
 
 <script type="module" src="/src/main.tsx"></script>
+<script>
+  (function () {
+    var delay = location.protocol === 'file:' ? 900 : 2800;
+    setTimeout(function () {
+      if (window.__cbBootStarted) return;
+      var sp = document.getElementById('splash');
+      if (!sp) return;
+      var hint = location.protocol === 'file:'
+        ? 'Открыт исходный HTML-файл с диска. Для запуска собери проект (npm run build) и открой собранный dist/index.html.'
+        : 'Запущен исходный шаблон вместо собранной версии. На GitHub включи Pages → Source: GitHub Actions (workflow уже добавлен) или открой собранный dist/index.html.';
+      sp.innerHTML = '<div class="cb-boot-warn"><strong>Cowball не может запуститься из исходного HTML</strong>' + hint + '</div>';
+    }, delay);
+  })();
+</script>
 </body>
 </html>

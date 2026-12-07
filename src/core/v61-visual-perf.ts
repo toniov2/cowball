@@ -109,3 +109,64 @@ export function pickNearestAndOpenMate<T extends MateCandidate>(
 
   return { passMate, openMate: openMate || passMate };
 }
+
+/**
+ * Returns true if a corner flag pole has meaningful bend or angular velocity and requires a matrix upload.
+ */
+export function isCornerPoleDeflected(bx: number, bz: number, vx: number, vz: number): boolean {
+  return Math.abs(bx) + Math.abs(bz) + Math.abs(vx) + Math.abs(vz) > 0.0005;
+}
+
+/**
+ * Attenuates optical screen-space sun flare during steep downward broadcast angles while
+ * preserving full lens flare & god-rays when tilted toward the sky or horizon.
+ */
+export function computeBroadcastSunGlareFactor(camForwardY: number): number {
+  const t = clamp((camForwardY + 0.42) / 0.38, 0, 1);
+  const smooth = t * t * (3 - 2 * t);
+  return 0.12 + 0.88 * smooth;
+}
+
+/**
+ * Deterministic coat index selection capped to maxCoats so cow geometry caches maximize hits.
+ */
+export function pickDeterministicCoatIndex(teamId: string, slotIndex: number, maxCoats = 3): number {
+  const n = Math.max(1, Math.floor(maxCoats));
+  const id = String(teamId || '');
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h + Math.max(0, Math.floor(slotIndex))) % n;
+}
+
+/**
+ * Computes chalk line visibility multiplier [0.35..1.0] based on turf mud/scuff wear and wetness.
+ */
+export function computeWeatheredLineIntensity(mudWear: number, scuffWear: number, wetness: number): number {
+  const mud = clamp(Number.isFinite(mudWear) ? mudWear : 0, 0, 1);
+  const scuff = clamp(Number.isFinite(scuffWear) ? scuffWear : 0, 0, 1);
+  const wet = clamp(Number.isFinite(wetness) ? wetness : 0, 0, 1);
+  const wearDrop = mud * 0.42 + scuff * 0.16;
+  const wetDamp = wet * 0.10;
+  return clamp(1 - wearDrop - wetDamp, 0.35, 1.0);
+}
+
+/**
+ * Estimates scene node & draw-call counts for batched cow rigs and stadium structures.
+ */
+export function computeRigBatchBudget(
+  cowCount: number,
+  roofedStands: number,
+): { cowNodes: number; cowNodesLegacy: number; nodesSaved: number; standDrawsSaved: number } {
+  const cows = Math.max(0, Math.floor(cowCount));
+  const stands = Math.max(0, Math.floor(roofedStands));
+  const cowNodesLegacy = cows * 67;
+  const cowNodes = cows * 39;
+  const standDrawsSaved = stands * 14 + 24; // roof columns/speakers/truss chords + 4 floodlight towers
+  return {
+    cowNodes,
+    cowNodesLegacy,
+    nodesSaved: cowNodesLegacy - cowNodes,
+    standDrawsSaved,
+  };
+}
+

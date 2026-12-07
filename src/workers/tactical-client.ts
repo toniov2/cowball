@@ -4,6 +4,7 @@ import type {
   TacticalFrameRequest,
   TacticalFrameResponse,
 } from './tactical.worker';
+import TacticalWorker from './tactical.worker?worker&inline';
 
 export interface TacticalWorkerClientOptions {
   enabled?: boolean;
@@ -11,7 +12,7 @@ export interface TacticalWorkerClientOptions {
 
 /**
  * Background coordinator for tactical AI (dribble headings, off-ball runs) and ballistics prediction.
- * Runs in a dedicated Web Worker and degrades gracefully offline/headless.
+ * Runs in a dedicated Web Worker (inlined in production single-file builds) and degrades gracefully offline/headless.
  */
 export class TacticalWorkerClient {
   isWorkerActive = false;
@@ -32,9 +33,7 @@ export class TacticalWorkerClient {
       return;
     }
     try {
-      const w = new Worker(new URL('./tactical.worker.ts', import.meta.url), {
-        type: 'module',
-      });
+      const w = new TacticalWorker();
       w.onmessage = (ev: MessageEvent<TacticalFrameResponse>) => {
         this.applyResponse(ev.data);
       };

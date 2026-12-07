@@ -69,6 +69,15 @@ const EXTRA_SFX_FILES: Record<string, string> = {
 
 const ALL_SFX_FILES: Record<string, string> = { ...CORE_SFX_FILES, ...EXTRA_SFX_FILES };
 
+// Static MP3 bundles are optional; only fetch files explicitly registered as present in public/assets/audio/.
+const AVAILABLE_AUDIO_FILES = new Set<string>();
+
+export function registerAvailableAudioFiles(files: Iterable<string>): void {
+  for (const f of files) {
+    if (f) AVAILABLE_AUDIO_FILES.add(String(f));
+  }
+}
+
 export function createCowballAssetAudio(getSettings: () => Record<string, unknown>): CowballAssetAudioApi {
   const audioBase = 'assets/audio/';
   let currentMusic: TrackAudio | null = null;
@@ -185,7 +194,10 @@ export function createCowballAssetAudio(getSettings: () => Record<string, unknow
 
   function playTrack(_mode: string, trackId: string, onFailure?: () => void): boolean {
     const file = MUSIC_FILES[trackId];
-    if (!file) return false;
+    if (!file || !AVAILABLE_AUDIO_FILES.has(file)) {
+      if (onFailure) onFailure();
+      return false;
+    }
     const path = url(file);
     if (currentMusicPath === path && currentMusic) {
       updateVolumes();
@@ -236,13 +248,14 @@ export function createCowballAssetAudio(getSettings: () => Record<string, unknow
       return true;
     } catch {
       stopTrack();
+      if (onFailure) onFailure();
       return false;
     }
   }
 
   function playSfx(name: string, strength = 1, setting = 'vSfx', fallback: (() => void) | null = null): boolean {
     const file = ALL_SFX_FILES[name];
-    if (!file) {
+    if (!file || !AVAILABLE_AUDIO_FILES.has(file)) {
       if (fallback) fallback();
       return false;
     }
@@ -296,8 +309,9 @@ export function createCowballAssetAudio(getSettings: () => Record<string, unknow
   }
 
   function crowd(level = 0): void {
+    if (!AVAILABLE_AUDIO_FILES.has('stadium-ambience.mp3')) return;
     const s = getSettings();
-    let lvl = s.stadiumSound ? clamp(Number(level) || 0, 0, 1) : 0;
+    const lvl = s.stadiumSound ? clamp(Number(level) || 0, 0, 1) : 0;
     if (!crowdLoop) {
       try {
         crowdLoop = new Audio(url('stadium-ambience.mp3'));
@@ -332,11 +346,11 @@ export function createCowballAssetAudio(getSettings: () => Record<string, unknow
   }
 
   function preloadCoreSfx(): void {
-    if (preloaded) return;
+    if (preloaded || AVAILABLE_AUDIO_FILES.size === 0) return;
     preloaded = true;
     try {
       Object.entries(CORE_SFX_FILES).forEach(([name, file]) => {
-        if (clipPools[name]) return;
+        if (clipPools[name] || !AVAILABLE_AUDIO_FILES.has(file)) return;
         clipPools[name] = Array.from({ length: 3 }, () => {
           const a = new Audio(url(file));
           a.preload = 'auto';

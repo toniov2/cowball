@@ -773,11 +773,14 @@
             vec4 ap = uActorPos[i];
             if (ap.w <= 0.05) break;
             vec2 dA = worldXZ - ap.xz;
-            float dLen = length(dA);
-            float actW = (1.0 - smoothstep(0.28, 0.96, dLen)) * (1.0 - smoothstep(0.25, 1.15, ap.y)) * ap.w;
-            if (dLen > 0.001 && actW > 0.005) {
-              pushXZ += (dA / dLen) * actW * 0.11;
-              crush = max(crush, actW);
+            float d2A = dot(dA, dA);
+            if (d2A < 0.9216) {
+              float dLen = sqrt(d2A);
+              float actW = (1.0 - smoothstep(0.28, 0.96, dLen)) * (1.0 - smoothstep(0.25, 1.15, ap.y)) * ap.w;
+              if (dLen > 0.001 && actW > 0.005) {
+                pushXZ += (dA / dLen) * actW * 0.11;
+                crush = max(crush, actW);
+              }
             }
           }
           vCrush = clamp(crush, 0.0, 1.0);
@@ -824,9 +827,9 @@
         varying vec3 vNormW;
         void main() {
           if (vFade < 0.08) discard;
-          // Linear-space turf colors calibrated to match stripeMat (0x3dc44d / 0x249637)
-          vec3 darkCol = vec3(0.021, 0.312, 0.040);
-          vec3 lightCol = vec3(0.048, 0.555, 0.078);
+          // Linear-space turf colors calibrated to match deepened stripeMat (0x156825 / 0x28923c)
+          vec3 darkCol = vec3(0.015, 0.250, 0.030);
+          vec3 lightCol = vec3(0.036, 0.445, 0.060);
           vec3 baseCol = mix(lightCol, darkCol, vStripe) * uPitchBright * (1.0 + vMacro + vMow * 0.032);
           baseCol = mix(baseCol, baseCol * vec3(1.06, 0.94, 0.78), vSpotWear * 0.16);
           vec3 chalkCol = vec3(0.82, 0.88, 0.80) * clamp(uPitchBright * 1.05, 0.68, 1.08);
@@ -1209,14 +1212,15 @@
     const ripGeo = new THREE.RingGeometry(0.15, 0.21, 24);
     ripGeo.rotateX(-Math.PI / 2);
     const ripMat = new THREE.MeshBasicMaterial({
-      color: 0x9ec5e6,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.34,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-      blending: THREE.NormalBlending
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
     });
     const ripIM = new THREE.InstancedMesh(ripGeo, ripMat, RIPPLE_N);
     ripIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

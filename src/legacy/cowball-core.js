@@ -321,9 +321,20 @@ settings.activeFormTemplate = clamp(Number(settings.activeFormTemplate) || 0, 0,
 settings.localRecords = settings.localRecords.filter(r => r && typeof r === 'object').slice(0, 100);
 let saveT = 0;
 const SAVE_SAFETY_KEYS_V50 = ['cowball_backup_v31', 'cowball_preimport_v31', 'cowball_pre_restore_v31'];
+const __cbStorageWritable = (() => {
+  try {
+    const k = '__cb_probe_v81';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return true;
+  } catch (_) {
+    return false;
+  }
+})();
 let saveWarnAtV50 = 0;
 function warnSaveFailedV50(err) {
   window.__cowballSaveFailed = true; if (window.__cbLog) window.__cbLog(err);
+  if (!__cbStorageWritable) return;
   if (Date.now() - saveWarnAtV50 < 60000) return; saveWarnAtV50 = Date.now();
   let el = document.getElementById('cbSaveWarn');
   if (!el) { el = document.createElement('div'); el.id = 'cbSaveWarn'; el.setAttribute('role', 'alert');
@@ -334,6 +345,10 @@ function warnSaveFailedV50(err) {
 }
 function save() { clearTimeout(saveT); saveT = setTimeout(() => {
   const payload = JSON.stringify(settings);
+  if (!__cbStorageWritable) {
+    try { const h = window.CowballV2Hook; if (h && h.onSave) h.onSave(payload); } catch (_) {}
+    return;
+  }
   try { localStorage.setItem('cowball', payload); window.__cowballSaveFailed = false; try { const h = window.CowballV2Hook; if (h && h.onSave) h.onSave(payload); } catch (_) {} return; } catch (e) { var firstErr = e; }
   // Most likely the quota is full because of the safety copies: drop them (the main save is what matters) and retry once.
   try { SAVE_SAFETY_KEYS_V50.forEach(k => localStorage.removeItem(k)); localStorage.setItem('cowball', payload); window.__cowballSaveFailed = false; try { const h = window.CowballV2Hook; if (h && h.onSave) h.onSave(payload); } catch (_) {} return; } catch (e2) { window.__cbLog && window.__cbLog(e2); }
@@ -984,7 +999,24 @@ function init() {
 const SFX = Audio_.sfx;
 
 // ================== Three.js: сцена ==================
-const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !__cbIsSoftwareGl, powerPreference: 'high-performance', alpha: false });
+function createWebGLRendererV81(canvasEl) {
+  const keepBuf = !!__cbIsSoftwareGl;
+  const attempts = [
+    { canvas: canvasEl, antialias: !__cbIsSoftwareGl, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: keepBuf },
+    { canvas: canvasEl, antialias: false, powerPreference: 'default', alpha: false, preserveDrawingBuffer: keepBuf },
+    { canvas: canvasEl, antialias: false, alpha: false, preserveDrawingBuffer: keepBuf, failIfMajorPerformanceCaveat: false },
+  ];
+  let lastErr = null;
+  for (let i = 0; i < attempts.length; i++) {
+    try { return new THREE.WebGLRenderer(attempts[i]); } catch (e) { lastErr = e; }
+  }
+  const sp = document.getElementById('splash');
+  if (sp) {
+    sp.innerHTML = '<div class="cb-boot-warn"><strong>WebGL недоступен</strong>Браузер отключил аппаратное ускорение или WebGL. Включи WebGL / аппаратное ускорение в настройках браузера и обнови страницу.</div>';
+  }
+  throw lastErr || new Error('WebGL unavailable');
+}
+const renderer = createWebGLRendererV81($('gl'));
 window.CowballV2Hook = window.CowballV2Hook || {}; window.CowballV2Hook.renderer = renderer;   // v51: Phase 1 bridge (profiler reads renderer.info)
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = __cbIsSoftwareGl ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping; renderer.toneMappingExposure = __cbIsSoftwareGl ? 1.08 : 1.02;
 if (renderer.domElement) {
@@ -1060,10 +1092,23 @@ const MPBR = (c, opts) => __cbIsSoftwareGl
   : new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.78, metalness: 0.06 }, opts || {}));
 const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
 const BX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const SP = (r, ws, hs) => new THREE.SphereGeometry(r, ws || 10, hs || 8);
-const CN = (r, h, s) => new THREE.ConeGeometry(r, h, s || 6);
-const CY = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s || 8);
-const TR = (r, t, rs, ts) => new THREE.TorusGeometry(r, t, rs || 6, ts || 12);
+const _primGeoCacheV82 = Object.create(null);
+const SP = (r, ws, hs) => {
+  const w = ws || 10, h = hs || 8, k = `sp|${r}|${w}|${h}`;
+  return _primGeoCacheV82[k] || (_primGeoCacheV82[k] = new THREE.SphereGeometry(r, w, h));
+};
+const CN = (r, h, s) => {
+  const seg = s || 6, k = `cn|${r}|${h}|${seg}`;
+  return _primGeoCacheV82[k] || (_primGeoCacheV82[k] = new THREE.ConeGeometry(r, h, seg));
+};
+const CY = (rt, rb, h, s) => {
+  const seg = s || 8, k = `cy|${rt}|${rb}|${h}|${seg}`;
+  return _primGeoCacheV82[k] || (_primGeoCacheV82[k] = new THREE.CylinderGeometry(rt, rb, h, seg));
+};
+const TR = (r, t, rs, ts) => {
+  const a = rs || 6, b = ts || 12, k = `tr|${r}|${t}|${a}|${b}`;
+  return _primGeoCacheV82[k] || (_primGeoCacheV82[k] = new THREE.TorusGeometry(r, t, a, b));
+};
 const mp = (geo, color, pos, rot, scale) => ({ geo, color, pos, rot, scale });
 const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -2061,11 +2106,11 @@ const grassMap = (() => {
           '#else\n' +
           'float grazV61 = pow(1.0 - clamp(abs(viewDirV64.y), 0.0, 1.0), 3.1);\n' +
           '#endif\n' +
-          'diffuseColor.rgb += vec3(0.056, 0.112, 0.028) * sunElevV61 * grazV61 * (1.0 - cbPuddle65) * (1.0 - mudMask68 * 0.7);\n' +
+          'diffuseColor.rgb += vec3(0.030, 0.064, 0.016) * sunElevV61 * grazV61 * (1.0 - cbPuddle65) * (1.0 - mudMask68 * 0.7);\n' +
           'float backLight77 = clamp(dot(normalize(-vViewPosition), normalize(uSunDir)), 0.0, 1.0);\n' +
-          'vec3 grassSSS77 = vec3(0.11, 0.24, 0.048) * (0.28 + pow(backLight77, 2.5) * 0.72) * sunElevV61 * (1.0 - cbPuddle65) * (1.0 - mudMask68);\n' +
+          'vec3 grassSSS77 = vec3(0.09, 0.19, 0.038) * (0.26 + pow(backLight77, 2.5) * 0.74) * sunElevV61 * (1.0 - cbPuddle65) * (1.0 - mudMask68);\n' +
           'float turfDew79 = smoothstep(0.90, 0.99, bladeCoarse66) * pow(backLight77, 3.0) * sunElevV61 * (1.0 - cbPuddle65) * (1.0 - mudMask68);\n' +
-          'diffuseColor.rgb += grassSSS77 * 0.24 + vec3(0.18, 0.20, 0.12) * turfDew79 * (0.25 + uWetness * 0.45);\n' +
+          'diffuseColor.rgb += grassSSS77 * 0.14 + vec3(0.16, 0.18, 0.11) * turfDew79 * (0.18 + uWetness * 0.38);\n' +
           'float pitchFocus66 = 1.0 - smoothstep(14.0, 34.0, length((vWorldPosV61.xz / fSc70) * vec2(0.76, 1.0))) * (0.05 + uLampGlow * 0.06);\n' +
           'diffuseColor.rgb *= pitchFocus66;\n' +
           'float edgeDist68 = min(uFieldSizeV68.x * 0.5 - abs(vWorldPosV61.x), uFieldSizeV68.y * 0.5 - abs(vWorldPosV61.z));\n' +
@@ -2091,13 +2136,15 @@ const grassMap = (() => {
           '#include <normal_fragment_maps>',
           '#include <normal_fragment_maps>\n' +
           'float dryTurfMask70 = 1.0 - smoothstep(0.03, 0.24, cbPuddle65);\n' +
-          'float turfGx69 = (sin(vWorldPosV61.x * 23.0 + vWorldPosV61.z * 11.0) * 0.07 + cos(vWorldPosV61.x * 13.0 - vWorldPosV61.z * 29.0) * 0.05) * dryTurfMask70;\n' +
-          'float turfGz69 = (cos(vWorldPosV61.z * 23.0 - vWorldPosV61.x * 11.0) * 0.07 + sin(vWorldPosV61.z * 17.0 + vWorldPosV61.x * 27.0) * 0.05) * dryTurfMask70;\n' +
-          'float mudGx69 = 0.0, mudGz69 = 0.0;\n' +
-          'if (mudMask68 > 0.02) {\n' +
-          '  vec2 pTx69 = vec2(1.0 / 1024.0, 1.0 / 512.0);\n' +
-          '  mudGx69 = (texture2D(uWearTex, clamp(wearUv68 + vec2(pTx69.x, 0.0), 0.0, 1.0)).r - wearTex68.r) * 0.34 * dryTurfMask70;\n' +
-          '  mudGz69 = (texture2D(uWearTex, clamp(wearUv68 + vec2(0.0, pTx69.y), 0.0, 1.0)).r - wearTex68.r) * 0.34 * dryTurfMask70;\n' +
+          'float turfGx69 = 0.0, turfGz69 = 0.0, mudGx69 = 0.0, mudGz69 = 0.0;\n' +
+          'if (uShaderTier > 0.5) {\n' +
+          '  turfGx69 = (sin(vWorldPosV61.x * 23.0 + vWorldPosV61.z * 11.0) * 0.07 + cos(vWorldPosV61.x * 13.0 - vWorldPosV61.z * 29.0) * 0.05) * dryTurfMask70;\n' +
+          '  turfGz69 = (cos(vWorldPosV61.z * 23.0 - vWorldPosV61.x * 11.0) * 0.07 + sin(vWorldPosV61.z * 17.0 + vWorldPosV61.x * 27.0) * 0.05) * dryTurfMask70;\n' +
+          '  if (mudMask68 > 0.02) {\n' +
+          '    vec2 pTx69 = vec2(1.0 / 1024.0, 1.0 / 512.0);\n' +
+          '    mudGx69 = (texture2D(uWearTex, clamp(wearUv68 + vec2(pTx69.x, 0.0), 0.0, 1.0)).r - wearTex68.r) * 0.34 * dryTurfMask70;\n' +
+          '    mudGz69 = (texture2D(uWearTex, clamp(wearUv68 + vec2(0.0, pTx69.y), 0.0, 1.0)).r - wearTex68.r) * 0.34 * dryTurfMask70;\n' +
+          '  }\n' +
           '}\n' +
           'float rainRipX70 = 0.0, rainRipZ70 = 0.0;\n' +
           'if (uShaderTier > 0.5 && cbPuddle65 > 0.16 && uWetness > 0.25) {\n' +
@@ -2171,7 +2218,7 @@ const grassMap = (() => {
   stripeMats.push(stripeMat); stripeBase.push(0xffffff);
   const w = fieldW / 12, stripeGeos = [], cTmp = new THREE.Color();
   for (let i = 0; i < 12; i++) {
-    const base = new THREE.Color(i % 2 ? 0x19782b : 0x31a648).offsetHSL(((i % 3) - 1) * 0.005, 0.03, 0).getHex();
+    const base = new THREE.Color(i % 2 ? 0x156825 : 0x28923c).offsetHSL(((i % 3) - 1) * 0.005, 0.03, 0).getHex();
     cTmp.setHex(base);
     const g = new THREE.PlaneGeometry(w, fieldD).toNonIndexed();
     g.rotateX(-Math.PI / 2);
@@ -2264,47 +2311,81 @@ if (cbGfxV68) {
   if (cbGfxV68.createMatchVfxSystem) cbMatchVfxV78 = cbGfxV68.createMatchVfxSystem(scene, BR * S);
 }
 
-// V53: вся белая разметка (линии, точки, центральный круг) объединена в 1 BufferGeometry, дуги — в 1 LineSegments, угловые флажки — в 2 InstancedMesh
-const lineM = new THREE.MeshBasicMaterial({ color: 0xf6f8f2, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-const fieldEdgeM = new THREE.LineBasicMaterial({ color: 0xf6f8f2, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+// V53/V83: белая разметка (линии, точки, круг, дуги штрафной и угловых) объединена в 1 weathered BufferGeometry, угловые флажки — в 3 InstancedMesh
+const lineM = MPBR(0xf6f8f2, { roughness: 0.84, metalness: 0.0, envMapIntensity: 0.14 });
+lineM.polygonOffset = true; lineM.polygonOffsetFactor = -3; lineM.polygonOffsetUnits = -3;
+if (!__cbIsSoftwareGl && cbPitchWearV68 && lineM.isMeshStandardMaterial) {
+  lineM.customProgramCacheKey = () => 'cb_pitch_chalk_v83';
+  lineM.onBeforeCompile = shader => {
+    shader.uniforms.uWearTex = { value: cbPitchWearV68.texture };
+    shader.uniforms.uFieldSizeV68 = grassShaderUniformsV61.uFieldSizeV68;
+    shader.uniforms.uWetness = grassShaderUniformsV61.uWetness;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLineWorldV83;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLineWorldV83 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform sampler2D uWearTex;\nuniform vec2 uFieldSizeV68;\nuniform float uWetness;\nvarying vec3 vLineWorldV83;\n' +
+        'float cbLineHash83(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.12); return fract(p.x * p.y); }\n' +
+        'float cbLineNoise83(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(cbLineHash83(i), cbLineHash83(i + vec2(1.0, 0.0)), u.x), mix(cbLineHash83(i + vec2(0.0, 1.0)), cbLineHash83(i + vec2(1.0, 1.0)), u.x), u.y); }\n'
+      )
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n' +
+        'vec2 lineWearUv83 = clamp(vec2(vLineWorldV83.x / uFieldSizeV68.x + 0.5, 1.0 - (vLineWorldV83.z / uFieldSizeV68.y + 0.5)), 0.0, 1.0);\n' +
+        'vec3 lineWear83 = texture2D(uWearTex, lineWearUv83).rgb;\n' +
+        'float chalkGrain83 = cbLineNoise83(vLineWorldV83.xz * 7.5) * 0.65 + cbLineNoise83(vLineWorldV83.xz * 22.0) * 0.35;\n' +
+        'diffuseColor.rgb *= mix(0.84, 1.02, chalkGrain83);\n' +
+        'float mudOnLine83 = clamp(lineWear83.r * 0.85, 0.0, 0.82);\n' +
+        'float scuffOnLine83 = clamp(lineWear83.g * 0.52, 0.0, 0.55);\n' +
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.17, 0.09), mudOnLine83 * 0.58);\n' +
+        'diffuseColor.rgb *= (1.0 - scuffOnLine83 * 0.34 - smoothstep(0.10, 0.90, uWetness) * 0.10);\n'
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.24, smoothstep(0.10, 0.90, uWetness) * 0.62);\n'
+      );
+  };
+}
 {
-  const lineGeos = [], arcSegs = [];
+  const lineGeos = [];
   const addQuadLine = (x1, z1, x2, z2, t) => {
-    const g = new THREE.PlaneGeometry(Math.hypot(x2 - x1, z2 - z1), t || 0.14);
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.001) return;
+    const g = new THREE.PlaneGeometry(len, t || 0.14);
     g.rotateX(-Math.PI / 2); g.rotateY(-Math.atan2(z2 - z1, x2 - x1)); g.translate((x1 + x2) / 2, 0.027, (z1 + z2) / 2);
     lineGeos.push(g);
   };
   const addFlatMeshGeo = (g, x, y, z) => { g.rotateX(-Math.PI / 2); g.translate(x, y, z); lineGeos.push(g); };
+  const addArcQuadChain = (pts, width) => {
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i];
+      const dx = p1[0] - p0[0], dz = p1[2] - p0[2], l = Math.hypot(dx, dz);
+      if (l < 0.002) continue;
+      const g = new THREE.PlaneGeometry(l + 0.03, width || 0.12);
+      g.rotateX(-Math.PI / 2); g.rotateY(-Math.atan2(dz, dx));
+      g.translate((p0[0] + p1[0]) * 0.5, p0[1], (p0[2] + p1[2]) * 0.5);
+      lineGeos.push(g);
+    }
+  };
   addQuadLine(-hx, -hz, hx, -hz); addQuadLine(-hx, hz, hx, hz); addQuadLine(-hx, -hz, -hx, hz); addQuadLine(hx, -hz, hx, hz); addQuadLine(0, -hz, 0, hz);
   [-1, 1].forEach(sd => {
     const gx = sd * hx, edge = sd * (hx - 7.5), spotX = sd * (hx - 5.5);
     addQuadLine(gx, -7, edge, -7); addQuadLine(gx, 7, edge, 7); addQuadLine(edge, -7, edge, 7);
     addFlatMeshGeo(new THREE.CircleGeometry(0.13, 14), spotX, 0.029, 0);
     const arcPts = [];
-    for (let i = 0; i <= 64; i++) {
-      const a = i / 64 * Math.PI * 2, x = spotX + sd * 2.2 * Math.cos(a), z = 2.2 * Math.sin(a);
-      if (sd * x < hx - 7.5 - 0.02) arcPts.push([x, 0.030, z]);
+    for (let i = 0; i <= 40; i++) {
+      const a = i / 40 * Math.PI * 2, x = spotX + sd * 2.2 * Math.cos(a), z = 2.2 * Math.sin(a);
+      if (sd * x < hx - 7.5 - 0.01) arcPts.push([x, 0.028, z]);
     }
-    for (let i = 1; i < arcPts.length; i++) arcSegs.push(arcPts[i - 1][0], arcPts[i - 1][1], arcPts[i - 1][2], arcPts[i][0], arcPts[i][1], arcPts[i][2]);
+    addArcQuadChain(arcPts, 0.13);
     const bx = sd * hx, bi = sd * (hx - 4.5);
     addQuadLine(bx, -4.5, bi, -4.5); addQuadLine(bx, 4.5, bi, 4.5); addQuadLine(bi, -4.5, bi, 4.5);
     addFlatMeshGeo(new THREE.CircleGeometry(0.12, 12), sd * (hx - 3.2), 0.029, 0);
   });
   addFlatMeshGeo(new THREE.RingGeometry(2.68, 2.82, 48), 0, 0.029, 0);
   addFlatMeshGeo(new THREE.CircleGeometry(0.16, 16), 0, 0.029, 0);
-
-  let nv = 0, ni = 0; lineGeos.forEach(g => { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
-  const pos = new Float32Array(nv * 3), idx = new Uint16Array(ni);
-  let vo = 0, io = 0;
-  lineGeos.forEach(g => {
-    const p = g.attributes.position.array, n = g.attributes.position.count;
-    pos.set(p, vo * 3);
-    if (g.index) { for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.getX(i) + vo; }
-    else { for (let i = 0; i < n; i++) idx[io++] = vo + i; }
-    vo += n; g.dispose();
-  });
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setIndex(new THREE.BufferAttribute(idx, 1));
-  const pitchLinesMesh = new THREE.Mesh(lg, lineM); pitchLinesMesh.renderOrder = 3; scene.add(pitchLinesMesh); freezeStatic(pitchLinesMesh);
 
   const poleGeo = new THREE.CylinderGeometry(.032, .042, 1.38, 10);
   const socketGeo = new THREE.CylinderGeometry(.075, .09, 0.09, 10);
@@ -2336,12 +2417,12 @@ const fieldEdgeM = new THREE.LineBasicMaterial({ color: 0xf6f8f2, polygonOffset:
   const cObj = new THREE.Object3D(), cCol = new THREE.Color(), flagBases = [];
   let fi = 0;
   [-1, 1].forEach(sx => [-1, 1].forEach(sz => {
-    let prev = null;
-    for (let i = 0; i <= 12; i++) {
-      const a = i / 12 * Math.PI / 2, pt = [sx * (hx - 0.55 * Math.cos(a)), 0.030, sz * (hz - 0.55 * Math.sin(a))];
-      if (prev) arcSegs.push(prev[0], prev[1], prev[2], pt[0], pt[1], pt[2]);
-      prev = pt;
+    const cornerPts = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = i / 10 * Math.PI / 2;
+      cornerPts.push([sx * (hx - 0.55 * Math.cos(a)), 0.028, sz * (hz - 0.55 * Math.sin(a))]);
     }
+    addArcQuadChain(cornerPts, 0.12);
     const px = sx * (hx - .4), pz = sz * (hz - .4), baseYaw = sx > 0 ? Math.PI : 0;
     cObj.position.set(px, .69, pz); cObj.rotation.set(0, 0, 0); cObj.scale.set(1, 1, 1); cObj.updateMatrix();
     polesIM.setMatrixAt(fi, cObj.matrix);
@@ -2360,8 +2441,24 @@ const fieldEdgeM = new THREE.LineBasicMaterial({ color: 0xf6f8f2, polygonOffset:
   polesIM.userData.dynamicV57 = true; flagsIM.userData.dynamicV57 = true;
   _cornerFlagsV61 = { mesh: flagsIM, polesMesh: polesIM, dummy: new THREE.Object3D(), bases: flagBases };
 
-  const arcGeo = new THREE.BufferGeometry(); arcGeo.setAttribute('position', new THREE.Float32BufferAttribute(arcSegs, 3));
-  const arcLinesMesh = new THREE.LineSegments(arcGeo, fieldEdgeM); scene.add(arcLinesMesh); freezeStatic(arcLinesMesh);
+  let nv = 0, ni = 0; lineGeos.forEach(g => { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let vo = 0, io = 0;
+  lineGeos.forEach(g => {
+    const a = g.attributes, n = a.position.count;
+    pos.set(a.position.array, vo * 3);
+    if (a.normal) nor.set(a.normal.array, vo * 3);
+    if (a.uv) uv.set(a.uv.array, vo * 2);
+    if (g.index) { for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.getX(i) + vo; }
+    else { for (let i = 0; i < n; i++) idx[io++] = vo + i; }
+    vo += n; g.dispose();
+  });
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  lg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  lg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  lg.setIndex(new THREE.BufferAttribute(idx, 1));
+  const pitchLinesMesh = new THREE.Mesh(lg, lineM); pitchLinesMesh.renderOrder = 3; pitchLinesMesh.receiveShadow = true; scene.add(pitchLinesMesh); freezeStatic(pitchLinesMesh);
 }
 
 // --- ворота ---
@@ -2877,20 +2974,32 @@ const poleM = MPBR(0x2a3042, { roughness: 0.38, metalness: 0.56, envMapIntensity
 cbLoadTex('roof-metal.png', { rx: 1, ry: 6, aniso: 4 }, tx => { poleM.map = tx; poleM.needsUpdate = true; });
 const lampHalos = [], lampBeams = [], lampBeaconsV79 = [];
 const _beaconMatV79 = new THREE.MeshBasicMaterial({ color: 0xff3b4a, toneMapped: false });
+const _poleShaftGeoV83 = new THREE.CylinderGeometry(0.24, 0.42, 16, 10);
+const _polePlinthGeoV83 = new THREE.BoxGeometry(1.25, 0.55, 1.25);
+const _headHousingGeoV83 = mergeGeos([
+  { g: new THREE.BoxGeometry(4.5, 2.45, 0.42), x: 0, y: 0, z: -0.14 },
+  { g: new THREE.BoxGeometry(4.56, 0.14, 0.72), x: 0, y: 1.24, z: 0.14 }
+]);
+const _headDetailGeoV83 = mergeGeos([
+  { g: new THREE.BoxGeometry(4.8, 0.12, 0.92), x: 0, y: -1.32, z: -0.35 },
+  { g: new THREE.BoxGeometry(0.08, 2.08, 0.18), x: -1.32, y: 0, z: 0.10 },
+  { g: new THREE.BoxGeometry(0.08, 2.08, 0.18), x: 0, y: 0, z: 0.10 },
+  { g: new THREE.BoxGeometry(0.08, 2.08, 0.18), x: 1.32, y: 0, z: 0.10 },
+  { g: new THREE.BoxGeometry(4.16, 0.08, 0.18), x: 0, y: 0, z: 0.10 }
+]);
+const _lampFaceGeoV83 = new THREE.BoxGeometry(4.1, 2.05, 0.16);
+const _beaconGeoV83 = new THREE.SphereGeometry(0.16, 8, 6);
 [[-30, -hz - 9], [30, -hz - 9], [-30, hz + 9], [30, hz + 9]].forEach(([x, z], pi) => {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 16, 10), poleM); pole.position.set(x, 8, z); scene.add(pole); freezeStatic(pole);
-  const plinth = box(1.25, 0.55, 1.25, poleM); plinth.position.set(x, 0.275, z); scene.add(plinth); freezeStatic(plinth);
+  const poleMesh = new THREE.Mesh(mergeGeos([
+    { g: _poleShaftGeoV83, x, y: 8, z },
+    { g: _polePlinthGeoV83, x, y: 0.275, z }
+  ]), poleM);
+  scene.add(poleMesh); freezeStatic(poleMesh);
   const headGrp = new THREE.Group(); headGrp.position.set(x, 16.4, z); headGrp.lookAt(0, 8, 0);
-  const housing = box(4.5, 2.45, 0.42, poleM); housing.position.z = -0.14; headGrp.add(housing);
-  const visor = box(4.56, 0.14, 0.72, poleM); visor.position.set(0, 1.24, 0.14); visor.userData.cbLodMax = 0; headGrp.add(visor);
-  const catwalk = box(4.8, 0.12, 0.92, poleM); catwalk.position.set(0, -1.32, -0.35); catwalk.userData.cbLodMax = 1; headGrp.add(catwalk);
-  const lamp = box(4.1, 2.05, 0.16, lampM); lamp.position.z = 0.08; headGrp.add(lamp);
-  // Crisp grid mullions over floodlight array + aviation beacon atop tower
-  for (let gx = -1; gx <= 1; gx++) {
-    const mullion = box(0.08, 2.08, 0.18, poleM); mullion.position.set(gx * 1.32, 0, 0.10); mullion.userData.cbLodMax = 1; headGrp.add(mullion);
-  }
-  const hBar = box(4.16, 0.08, 0.18, poleM); hBar.position.set(0, 0, 0.10); hBar.userData.cbLodMax = 1; headGrp.add(hBar);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), _beaconMatV79);
+  headGrp.add(new THREE.Mesh(_headHousingGeoV83, poleM));
+  const headDetail = new THREE.Mesh(_headDetailGeoV83, poleM); headDetail.userData.cbLodMax = 1; headGrp.add(headDetail);
+  const lamp = new THREE.Mesh(_lampFaceGeoV83, lampM); lamp.position.z = 0.08; headGrp.add(lamp);
+  const beacon = new THREE.Mesh(_beaconGeoV83, _beaconMatV79);
   beacon.position.set(0, 1.48, -0.14); beacon.userData.phase = pi * 1.1; headGrp.add(beacon); lampBeaconsV79.push(beacon);
   scene.add(headGrp); freezeStatic(headGrp);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xfff2d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -2941,7 +3050,7 @@ const _beaconMatV79 = new THREE.MeshBasicMaterial({ color: 0xff3b4a, toneMapped:
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.position.set(x, 16.4, z); beam.lookAt(0, 0, 0); beam.visible = false; scene.add(beam); lampBeams.push(beam);
   registerStadiumSectorV62(`lamp-${pi}`, headGrp, x - 3, 14, z - 3, x + 3, 18.5, z + 3, 1, true);
-  registerStadiumSectorV62(`pole-${pi}`, pole, x - 1, 0, z - 1, x + 1, 16, z + 1, 1, true);
+  registerStadiumSectorV62(`pole-${pi}`, poleMesh, x - 1, 0, z - 1, x + 1, 16, z + 1, 1, true);
 });
 const _treeMeshesV62 = [];
 {
@@ -3035,7 +3144,9 @@ function buildStand(root, cx, cz, rotY, len, steps, roof) {
     seatParts.forEach(p => { const m = new THREE.Mesh(p.g, seatMat); m.position.set(p.x, p.y, p.z); gp.add(m); });
   }
   const back = box(len, 0.7 * steps + 2.5, 0.3, standM); back.position.set(0, (0.7 * steps + 2.5) / 2, -steps * 1.25 - 0.2); gp.add(back); own.push(back.geometry);
-  const tierTrim = box(len + 0.4, 0.22, 0.38, roofM); tierTrim.position.set(0, 0.7 * steps + 1.05, -steps * 1.25 + 0.06); tierTrim.userData.cbLodMax = 1; gp.add(tierTrim); own.push(tierTrim.geometry);
+  const roofDetailParts = [], roofDetailTmp = [];
+  const tierTrimG = new THREE.BoxGeometry(len + 0.4, 0.22, 0.38); roofDetailTmp.push(tierTrimG);
+  roofDetailParts.push({ g: tierTrimG, x: 0, y: 0.7 * steps + 1.05, z: -steps * 1.25 + 0.06 });
   // Concrete aisle handrails & warm illuminated vomitory portals across stand tiers
   const railMat = MPBR(0x94a3b8, { roughness: 0.35, metalness: 0.65 }); own.push(railMat);
   const railCount = Math.max(2, Math.floor(len / 12));
@@ -3050,28 +3161,34 @@ function buildStand(root, cx, cz, rotY, len, steps, roof) {
   }
   railIM.instanceMatrix.needsUpdate = true; railIM.userData.cbLodMax = 1; gp.add(railIM);
   const vomMat = MPBR(0x0b111e, { roughness: 0.9, emissive: 0x1e3a5f, emissiveIntensity: 0.55 }); own.push(vomMat);
-  [-len * 0.28, len * 0.28].forEach(vx => {
-    const vom = box(2.4, 1.8, 0.55, vomMat);
-    vom.position.set(vx, 0.7 * Math.floor(steps * 0.45) + 0.9, -Math.floor(steps * 0.45) * 1.25 - 0.18);
-    vom.userData.cbLodMax = 1; gp.add(vom); own.push(vom.geometry);
-  });
+  const vomGeo = new THREE.BoxGeometry(2.4, 1.8, 0.55), vomY = 0.7 * Math.floor(steps * 0.45) + 0.9, vomZ = -Math.floor(steps * 0.45) * 1.25 - 0.18;
+  const vomMesh = new THREE.Mesh(mergeGeos([{ g: vomGeo, x: -len * 0.28, y: vomY, z: vomZ }, { g: vomGeo, x: len * 0.28, y: vomY, z: vomZ }]), vomMat);
+  vomMesh.userData.cbLodMax = 1; gp.add(vomMesh); own.push(vomMesh.geometry); vomGeo.dispose();
   if (roof) {   // навес над главной трибуной: плита, светящийся край, пресс-ложа, акустические порталы и колонны
     const top = 0.7 * steps + 4.4, rf = new THREE.Mesh(RBX(len, 0.22, 7, 0.07), roofM); rf.position.set(0, top, -2.9); rf.rotation.x = 0.1; gp.add(rf); own.push(rf.geometry);
     const fascia = box(len + 0.2, 0.32, 0.24, MPBR(0x161d2b, { roughness: 0.36, metalness: 0.58 })); fascia.position.set(0, top - 0.14, 0.62); fascia.userData.cbLodMax = 1; gp.add(fascia); own.push(fascia.geometry);
     const pressMat = MPBR(0x1b3454, { roughness: 0.18, metalness: 0.45, emissive: 0x102845, emissiveIntensity: 0.45 });
     const pressBox = box(Math.min(18, len * 0.42), 1.45, 0.9, pressMat); pressBox.position.set(0, 0.7 * steps + 1.85, -steps * 1.25 + 0.25); pressBox.userData.cbLodMax = 1; gp.add(pressBox); own.push(pressBox.geometry, pressMat);
-    // Roof acoustic PA speaker clusters
+    // Roof acoustic PA speaker clusters + columns + upper/lower truss chords batched into 1 roofDetailMesh
+    const spkGeo = new THREE.BoxGeometry(1.1, 0.65, 0.55); spkGeo.rotateX(0.32); roofDetailTmp.push(spkGeo);
     for (let sx = -len * 0.36; sx <= len * 0.36; sx += len * 0.24) {
-      const spk = box(1.1, 0.65, 0.55, roofM); spk.position.set(sx, top - 0.52, 0.25); spk.rotation.x = 0.32; spk.userData.cbLodMax = 1; gp.add(spk); own.push(spk.geometry);
+      roofDetailParts.push({ g: spkGeo, x: sx, y: top - 0.52, z: 0.25 });
     }
     const led = box(len, 0.12, 0.1, ledM); led.position.set(0, top - 0.34, 0.56); led.userData.cbLodMax = 1; gp.add(led); own.push(led.geometry);
-    for (let x = -len / 2 + 3; x < len / 2; x += 14) { const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, top + 0.3, 8), roofM); cl.position.set(x, (top + 0.3) / 2, -steps * 1.25 - 0.1); cl.userData.cbLodMax = 1; gp.add(cl); own.push(cl.geometry); }
-    // v28: ферма под навесом — два пояса и диагонали одним InstancedMesh (1 draw call на трибуну)
-    const chG = box(len, 0.1, 0.1, roofM); [top - 0.15, top - 0.85].forEach(y => { const ch = new THREE.Mesh(chG.geometry, roofM); ch.position.set(0, y, -2.9); ch.userData.cbLodMax = 1; gp.add(ch); });
-    own.push(chG.geometry);
+    const colGeo = new THREE.CylinderGeometry(0.18, 0.22, top + 0.3, 8); roofDetailTmp.push(colGeo);
+    for (let x = -len / 2 + 3; x < len / 2; x += 14) {
+      roofDetailParts.push({ g: colGeo, x, y: (top + 0.3) / 2, z: -steps * 1.25 - 0.1 });
+    }
+    const chGeo = new THREE.BoxGeometry(len, 0.1, 0.1); roofDetailTmp.push(chGeo);
+    [top - 0.15, top - 0.85].forEach(y => { roofDetailParts.push({ g: chGeo, x: 0, y, z: -2.9 }); });
     const span = 3.5, nD = Math.max(1, Math.floor(len / span)), dG = new THREE.BoxGeometry(0.08, Math.hypot(span, 0.7), 0.08), tr = new THREE.InstancedMesh(dG, roofM, nD), to = new THREE.Object3D(), ang = Math.atan2(span, 0.7);
     for (let i = 0; i < nD; i++) { to.position.set(-len / 2 + span * (i + 0.5), top - 0.5, -2.9); to.rotation.set(0, 0, (i % 2 ? 1 : -1) * ang); to.updateMatrix(); tr.setMatrixAt(i, to.matrix); }
     tr.instanceMatrix.needsUpdate = true; tr.frustumCulled = false; tr.userData.cbLodMax = 0; gp.add(tr); own.push(dG);
+  }
+  if (roofDetailParts.length) {
+    const roofDetailMesh = new THREE.Mesh(mergeGeos(roofDetailParts), roofM);
+    roofDetailMesh.userData.cbLodMax = 1; gp.add(roofDetailMesh); own.push(roofDetailMesh.geometry);
+    roofDetailTmp.forEach(tg => tg.dispose());
   }
   const standBox = new THREE.Box3().setFromObject(gp);
   if (!standBox.isEmpty()) {
@@ -3887,8 +4004,11 @@ const shadowGeo = new THREE.CircleGeometry(1, 24), shadowMat = new THREE.MeshBas
 const _cowSharedGeoV57 = {
   helmetGlass: null, helmetCollar: null, helmetCollarMat: null,
   armSleeve: null, armGlove: null, armPalm: null, armThumb: null, armCuff: null, armGloveMat: null, armPalmMat: null, sleeveMats: Object.create(null),
+  armMergedGeos: Object.create(null),
   eyeScleraGeo: null, eyeIrisGeo: null, eyePupilGeo: null, eyeGlintGeo: null, eyelidGeo: null,
-  jawLipGeo: null, jawMouthGeo: null, earGeo: null, earInnerGeo: null, earTagGeo: null,
+  eyeIrisMerged: Object.create(null), eyeGlossMat: null,
+  jawLipGeo: null, jawMouthGeo: null, jawMergedGeo: null,
+  earGeo: null, earInnerGeo: null, earTagGeo: null, earMergedGeos: Object.create(null),
   eyeWhiteMat: null, eyeIrisMat: null, eyePupilMat: null, lipMat: null, mouthMat: null, earTagMat: null, faceCoatMats: Object.create(null)
 };
 function _getSleeveMatV57(kit) {
@@ -3909,6 +4029,28 @@ function _getFaceCoatMatV67(colHex) {
     roughnessMap: cbActorMapsV68 ? cbActorMapsV68.furRough : null
   }), 'cow_sss'));
 }
+function _getCowEarGeoV83(coatHex, side) {
+  const k = `${Number(coatHex) || 0}|${side}`;
+  if (_cowSharedGeoV57.earMergedGeos[k]) return _cowSharedGeoV57.earMergedGeos[k];
+  return (_cowSharedGeoV57.earMergedGeos[k] = mergeParts([
+    mp(_cowSharedGeoV57.earGeo, coatHex, [0, 0, side * 0.13], [side * 0.3, 0, 0]),
+    mp(_cowSharedGeoV57.earInnerGeo, 0xe68da0, [0.032, -0.008, side * 0.13], [side * 0.3, 0, 0]),
+    mp(_cowSharedGeoV57.earTagGeo, 0xffd23f, [0, -0.12, side * 0.28])
+  ]));
+}
+function _getCowArmGeoV83(kit, c2, side) {
+  const k = `${Number(kit) || 0}|${Number(c2) || 0}|${side}`;
+  if (_cowSharedGeoV57.armMergedGeos[k]) return _cowSharedGeoV57.armMergedGeos[k];
+  return (_cowSharedGeoV57.armMergedGeos[k] = mergeParts([
+    mp(_cowSharedGeoV57.armSleeve, kit, [0.04, -0.08, side * 0.06], [side * -0.22, 0, 0]),
+    mp(_cowSharedGeoV57.armCuff, 0x1f2937, [0.08, -0.09, side * 0.09], [0, 0, 0], [0.96, 1.4, 0.92]),
+    mp(_cowSharedGeoV57.armCuff, c2, [0.13, -0.20, side * 0.11]),
+    mp(_cowSharedGeoV57.armGlove, 0xf4f6fa, [0.15, -0.29, side * 0.12]),
+    mp(_cowSharedGeoV57.armCuff, c2, [0.02, -0.29, side * 0.12], [0, 0, 0], [0.18, 0.95, 0.72]),
+    mp(_cowSharedGeoV57.armPalm, 0x1f2937, [0.285, -0.29, side * 0.12]),
+    mp(_cowSharedGeoV57.armThumb, 0xf4f6fa, [0.22, -0.28, side * 0.02])
+  ]));
+}
 function makeCow(team, role, hatIdx) {
   const gk = role === 'gk', kit = gk ? team.gk : team.c1, G = cowGeos(team, kit, hatIdx || 0, gk);
   const g = new THREE.Group(), fl = new THREE.Group(), body = new THREE.Group();
@@ -3923,7 +4065,7 @@ function makeCow(team, role, hatIdx) {
   const headBoxMesh = new THREE.Mesh(G.headBoxGeo, getCowHeadMaterialsV55(team.id, fur, dark));
   head.add(headBoxMesh);
   head.add(new THREE.Mesh(G.head, matCow));
-  // Animated facial rig: eyes with amber iris, pupils & eyelids, expressive jaw/mouth, and layered ears.
+  // Animated facial rig: batched eyes/iris/jaw/ears preserve full gaze, blink, jaw & ear animation with ~10x fewer draw calls.
   if (!_cowSharedGeoV57.eyeScleraGeo) {
     _cowSharedGeoV57.eyeScleraGeo = RBX(0.125, 0.115, 0.04, 0.015);
     _cowSharedGeoV57.eyeIrisGeo = RBX(0.084, 0.088, 0.032, 0.012);
@@ -3936,26 +4078,32 @@ function makeCow(team, role, hatIdx) {
     _cowSharedGeoV57.earInnerGeo = RBX(0.068, 0.055, 0.22, 0.02);
     _cowSharedGeoV57.earTagGeo = RBX(0.055, 0.09, 0.045);
     _cowSharedGeoV57.eyeWhiteMat = MPBR(0xffffff, { roughness: 0.22, metalness: 0.02 });
+    _cowSharedGeoV57.eyeGlossMat = MPBR(0xffffff, { vertexColors: true, roughness: 0.16, metalness: 0.06 });
     _cowSharedGeoV57.eyeIrisMat = MPBR(0x7c4a1d, { roughness: 0.20, metalness: 0.04 });
     _cowSharedGeoV57.eyePupilMat = MPBR(0x14151a, { roughness: 0.15, metalness: 0.05 });
     _cowSharedGeoV57.lipMat = cbApplyActorPbrRimShaderV64(MPBR(0xe68da0, { roughness: 0.62, metalness: 0.02 }), 'cow_sss');
     _cowSharedGeoV57.mouthMat = MPBR(0x6b2838, { roughness: 0.72, metalness: 0.0 });
     _cowSharedGeoV57.earTagMat = MPBR(0xffd23f, { roughness: 0.38, metalness: 0.32 });
+    [-1, 1].forEach(s => {
+      _cowSharedGeoV57.eyeIrisMerged[s] = mergeParts([
+        mp(_cowSharedGeoV57.eyeIrisGeo, 0x7c4a1d, [-0.004, 0, -s * 0.002]),
+        mp(_cowSharedGeoV57.eyePupilGeo, 0x14151a, [0, 0, 0]),
+        mp(_cowSharedGeoV57.eyeGlintGeo, 0xffffff, [0.015, 0.018, s * 0.010])
+      ]);
+    });
+    _cowSharedGeoV57.jawMergedGeo = mergeParts([
+      mp(_cowSharedGeoV57.jawMouthGeo, 0x6b2838, [0.20, 0.01, 0]),
+      mp(_cowSharedGeoV57.jawLipGeo, 0xe68da0, [0.20, -0.025, 0])
+    ]);
   }
-  const furFaceMat = _getFaceCoatMatV67(fur), darkFaceMat = _getFaceCoatMatV67(dark);
+  const furFaceMat = _getFaceCoatMatV67(fur);
   const faceEyes = [], faceEars = [];
   [-1, 1].forEach(s => {
     const sclera = new THREE.Mesh(_cowSharedGeoV57.eyeScleraGeo, _cowSharedGeoV57.eyeWhiteMat);
     sclera.position.set(0.24, 0.12, s * 0.282);
     head.add(sclera);
-    const iris = new THREE.Group();
+    const iris = new THREE.Mesh(_cowSharedGeoV57.eyeIrisMerged[s], _cowSharedGeoV57.eyeGlossMat);
     iris.position.set(0.265, 0.12, s * 0.296);
-    const irisRing = new THREE.Mesh(_cowSharedGeoV57.eyeIrisGeo, _cowSharedGeoV57.eyeIrisMat);
-    irisRing.position.set(-0.004, 0, -s * 0.002);
-    const pupil = new THREE.Mesh(_cowSharedGeoV57.eyePupilGeo, _cowSharedGeoV57.eyePupilMat);
-    const glint = new THREE.Mesh(_cowSharedGeoV57.eyeGlintGeo, _cowSharedGeoV57.eyeWhiteMat);
-    glint.position.set(0.015, 0.018, s * 0.010);
-    iris.add(irisRing, pupil, glint);
     head.add(iris);
     const lid = new THREE.Mesh(_cowSharedGeoV57.eyelidGeo, furFaceMat);
     lid.position.set(0.245, 0.165, s * 0.286);
@@ -3963,29 +4111,13 @@ function makeCow(team, role, hatIdx) {
     head.add(lid);
     faceEyes.push({ iris, lid, side: s, baseZ: s * 0.296 });
 
-    const earPivot = new THREE.Group();
-    earPivot.position.set(-0.08, 0.14, s * 0.28);
-    const earBlade = new THREE.Mesh(_cowSharedGeoV57.earGeo, s > 0 ? darkFaceMat : furFaceMat);
-    earBlade.position.set(0, 0, s * 0.13);
-    earBlade.rotation.x = s * 0.3;
-    earPivot.add(earBlade);
-    const earInner = new THREE.Mesh(_cowSharedGeoV57.earInnerGeo, _cowSharedGeoV57.lipMat);
-    earInner.position.set(0.032, -0.008, s * 0.13);
-    earInner.rotation.x = s * 0.3;
-    earPivot.add(earInner);
-    const earTag = new THREE.Mesh(_cowSharedGeoV57.earTagGeo, _cowSharedGeoV57.earTagMat);
-    earTag.position.set(0, -0.12, s * 0.28);
-    earPivot.add(earTag);
-    head.add(earPivot);
-    faceEars.push({ pivot: earPivot, side: s });
+    const earMesh = new THREE.Mesh(_getCowEarGeoV83(s > 0 ? dark : fur, s), matCow);
+    earMesh.position.set(-0.08, 0.14, s * 0.28);
+    head.add(earMesh);
+    faceEars.push({ pivot: earMesh, side: s });
   });
-  const jaw = new THREE.Group();
+  const jaw = new THREE.Mesh(_cowSharedGeoV57.jawMergedGeo, matCow);
   jaw.position.set(0.22, -0.22, 0);
-  const mouthIn = new THREE.Mesh(_cowSharedGeoV57.jawMouthGeo, _cowSharedGeoV57.mouthMat);
-  mouthIn.position.set(0.20, 0.01, 0);
-  const lip = new THREE.Mesh(_cowSharedGeoV57.jawLipGeo, _cowSharedGeoV57.lipMat);
-  lip.position.set(0.20, -0.025, 0);
-  jaw.add(mouthIn, lip);
   head.add(jaw);
   const face = { eyes: faceEyes, ears: faceEars, jaw, blinkT: 1.0 + _fxRandV72() * 4.0, blinkDur: 0, mouthAmt: 0 };
   body.add(head);
@@ -4004,7 +4136,7 @@ function makeCow(team, role, hatIdx) {
     const hm = new THREE.Mesh(G.hoofGeo, hoofMat); hoofPivot.add(hm);
     pv.add(hoofPivot); body.add(pv); legs.push(pv); hoofs.push(hoofPivot);
   });
-  // Goalkeepers get visible blocky arms, gloves with wrist cuff, elbow pad, finger-save ridges, palm grip & thumb, keeping original cow style.
+  // Goalkeepers & goal-celebrating cows get batched 1-mesh-per-side blocky arms + gloves.
   if (!_cowSharedGeoV57.armSleeve) _cowSharedGeoV57.armSleeve = RBX(0.32, 0.48, 0.24);
   if (!_cowSharedGeoV57.armGlove) _cowSharedGeoV57.armGlove = RBX(0.28, 0.22, 0.30, 0.03);
   if (!_cowSharedGeoV57.armPalm) _cowSharedGeoV57.armPalm = RBX(0.06, 0.19, 0.26, 0.015);
@@ -4012,24 +4144,11 @@ function makeCow(team, role, hatIdx) {
   if (!_cowSharedGeoV57.armCuff) _cowSharedGeoV57.armCuff = RBX(0.30, 0.07, 0.32, 0.02);
   if (!_cowSharedGeoV57.armGloveMat) _cowSharedGeoV57.armGloveMat = cbApplyActorPbrRimShaderV64(MPBR(0xf4f6fa, { roughness: 0.44, metalness: 0.05 }), 'cow');
   if (!_cowSharedGeoV57.armPalmMat) _cowSharedGeoV57.armPalmMat = MPBR(0x1f2937, { roughness: 0.80, metalness: 0.02 });
-  const sleeveMat = _getSleeveMatV57(kit), cuffMat = _getSleeveMatV57(team.c2);
   const arms = [];
   [-1, 1].forEach(side => {
-    const arm = new THREE.Group(); arm.visible = gk; arm.position.set(0.15, 1.28, side * 0.48);
-    const sleeve = new THREE.Mesh(_cowSharedGeoV57.armSleeve, sleeveMat);
-    sleeve.position.set(0.04, -0.08, side * 0.06); sleeve.rotation.x = side * -0.22; arm.add(sleeve);
-    const elbowPad = new THREE.Mesh(_cowSharedGeoV57.armCuff, _cowSharedGeoV57.armPalmMat);
-    elbowPad.position.set(0.08, -0.09, side * 0.09); elbowPad.scale.set(0.96, 1.4, 0.92); arm.add(elbowPad);
-    const cuff = new THREE.Mesh(_cowSharedGeoV57.armCuff, cuffMat);
-    cuff.position.set(0.13, -0.20, side * 0.11); arm.add(cuff);
-    const glove = new THREE.Mesh(_cowSharedGeoV57.armGlove, _cowSharedGeoV57.armGloveMat);
-    glove.position.set(0.15, -0.29, side * 0.12); arm.add(glove);
-    const rib = new THREE.Mesh(_cowSharedGeoV57.armCuff, cuffMat);
-    rib.position.set(0.02, -0.29, side * 0.12); rib.scale.set(0.18, 0.95, 0.72); arm.add(rib);
-    const palm = new THREE.Mesh(_cowSharedGeoV57.armPalm, _cowSharedGeoV57.armPalmMat);
-    palm.position.set(0.285, -0.29, side * 0.12); arm.add(palm);
-    const thumb = new THREE.Mesh(_cowSharedGeoV57.armThumb, _cowSharedGeoV57.armGloveMat);
-    thumb.position.set(0.22, -0.28, side * 0.02); arm.add(thumb);
+    const arm = new THREE.Mesh(_getCowArmGeoV83(kit, team.c2, side), matCow);
+    arm.visible = gk;
+    arm.position.set(0.15, 1.28, side * 0.48);
     body.add(arm); arms.push(arm);
   });
   const tail = new THREE.Group(); tail.position.set(-0.96, 1.32, 0); tail.rotation.z = -0.32;
@@ -4077,6 +4196,17 @@ function makeMarker(color) {
   return { r, a };
 }
 const markers = [makeMarker(0xb8ff3d), makeMarker(0xffffff)];
+const passTargetRingV81 = (() => {
+  const geo = new THREE.RingGeometry(0.94, 1.13, 28);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.044;
+  mesh.renderOrder = 5;
+  mesh.visible = false;
+  scene.add(mesh);
+  return mesh;
+})();
 // Судья удалён: церемония проходит без отдельного персонажа.
 const referee = { visible: false, position: { set() {} }, rotation: { y: 0 } };
 const refLegs = [], refArms = [];
@@ -4662,6 +4792,9 @@ function resizeGL() {
   if (!resizeGL.q) { resizeGL.q = 1; applyGfxQuality(); }
   applyRes(); camera.aspect = window.innerWidth / window.innerHeight; camera.fov = settings.cameraFov || 50; camera.updateProjectionMatrix();
   camF = Math.max(1, 1.85 / camera.aspect);
+  if (resizeGL._sceneReady && typeof renderer !== 'undefined' && typeof scene !== 'undefined') {
+    try { renderer.render(scene, camera); } catch (_) {}
+  }
 }
 
 // ================== Состояние матча ==================
@@ -4722,6 +4855,7 @@ function buildMatch(cfg) {
   matchCfg = cfg; sideTeam[0] = cfg.tA; sideTeam[1] = cfg.tB;
   cows.forEach(disposeCow); cows.length = 0; players.length = 0;
   const teamA = kitVariant(sideTeam[0], cfg.kitA | 0), kitB = kitFor(sideTeam[1], teamA); sideKit[0] = teamA.c1; sideKit[1] = kitB.c1;
+  if (typeof syncDugoutKitColorsV28 === 'function') syncDugoutKitColorsV28();
   for (let t = 0; t < 2; t++) {
     formFor(cfg, t).forEach(f => {
       const team = sideTeam[t], rig = makeCow(t === 1 ? kitB : teamA, f[0], (t === 0 || cfg.versus) ? settings.hat : 0);
@@ -4836,7 +4970,7 @@ function assignNames() {
       ? window.CowballRostersV47.numberFor(c.pname, fallback, c.tdef && c.tdef.id, c.tdef && c.tdef.code) : fallback;
   });
 }
-let pNameLast = '';
+let pNameLast = '', pNameStamLast = -1, pNameStamTierLast = '';
 function updatePName() {
   const vOn = effParts() > 0; if (vOn !== vigOn) { vigOn = vOn; const vig = _uiElV57('vig'); if (vig) vig.style.display = vOn ? '' : 'none'; }
   const el = _uiElV57('pName'), p = players[0], c = p && p.cow;
@@ -4846,12 +4980,34 @@ function updatePName() {
   const key = active ? (`${c.num}|${c.pname}|${tr ? tr.id : ''}`) : '';
   if (el && key !== pNameLast) {
     pNameLast = key;
-    if (!active) { el.textContent = ''; el.classList.add('hide'); }
+    pNameStamLast = -1;
+    pNameStamTierLast = '';
+    if (!active) { el.textContent = ''; el.classList.add('hide'); el.classList.remove('stam-mid', 'stam-low'); }
     else {
       const trApi = window.CowballModules && window.CowballModules.traits;
       const badge = (tr && trApi && typeof trApi.traitBadgeHtml === 'function') ? ' ' + trApi.traitBadgeHtml(tr) : '';
-      el.innerHTML = cbEsc('#' + c.num + ' ' + c.pname) + badge;
+      el.innerHTML = '<div class="cbPNameRow"><span>' + cbEsc('#' + c.num + ' ' + c.pname) + '</span>' + badge + '</div><div class="cbStamTrack" aria-hidden="true"><i id="pNameStamFill"></i></div>';
       el.classList.remove('hide');
+    }
+  }
+  if (el && active) {
+    const telApi = window.CowballModules && window.CowballModules.matchTelemetry;
+    const rawStam = typeof p.stamina === 'number' ? p.stamina : 1;
+    const pct = (telApi && typeof telApi.computeStaminaPct === 'function')
+      ? telApi.computeStaminaPct(rawStam)
+      : Math.max(0, Math.min(100, Math.round(rawStam * 100)));
+    const tier = (telApi && typeof telApi.staminaTier === 'function')
+      ? telApi.staminaTier(pct)
+      : (pct >= 50 ? 'high' : pct >= 22 ? 'mid' : 'low');
+    if (pct !== pNameStamLast) {
+      pNameStamLast = pct;
+      const fill = document.getElementById('pNameStamFill');
+      if (fill) fill.style.width = pct + '%';
+    }
+    if (tier !== pNameStamTierLast) {
+      pNameStamTierLast = tier;
+      el.classList.toggle('stam-mid', tier === 'mid');
+      el.classList.toggle('stam-low', tier === 'low');
     }
   }
 }
@@ -5617,6 +5773,14 @@ function humanControl(p, c, dt) {
       const baseCurl = clamp(-(inp.y || 0) * 0.036 + ((ball.y - H / 2) / Math.max(1, FH / 2)) * 0.018, -0.052, 0.052) * (c.team === 0 ? 1 : -1) * timingCurl;
       const sideCurl = isKnuckle ? 0 : (isFinesse ? clamp(baseCurl * 1.45 + (Math.sign(H / 2 - ball.y) || 1) * (c.team === 0 ? 0.022 : -0.022), -0.055, 0.055) : baseCurl);
       const shotTopspin = isChip ? -0.020 : isKnuckle ? 0.006 : isFinesse ? 0.028 : isLowDriven ? 0.014 : 0.020;
+      _pendingShotFlagsV81 = {
+        chip: isChip,
+        finesse: isFinesse,
+        lowDriven: isLowDriven,
+        knuckle: isKnuckle,
+        volley: (ball.h || 0) > 0.25,
+        perfect: !!(timing && timing.tier === 'perfect'),
+      };
       kickBall(c, dx, dy, power, 'shot', lift, sideCurl, shotTopspin);
       if (timing && timing.tier === 'perfect') {
         p.perfectShotT = 95;
@@ -5713,7 +5877,20 @@ function recordPassStreakV63(team) {
   if (stats.passStreak[team] > stats.bestStreak[team]) stats.bestStreak[team] = stats.passStreak[team];
   if (team === 0 && (stats.passStreak[0] === 3 || stats.passStreak[0] === 6)) say('tikitaka', false);
 }
+let _pendingShotFlagsV81 = null, _shotChipUntilV81 = 0;
+function computeShotMetaFallbackV81(speedSim, distUnits, flags) {
+  const telApi = window.CowballModules && window.CowballModules.matchTelemetry;
+  if (telApi && typeof telApi.computeShotTelemetry === 'function') {
+    return telApi.computeShotTelemetry({ speedSim, distUnits, ...flags });
+  }
+  const kmh = Math.max(32, Math.min(148, Math.round(speedSim * 5.2 + 8)));
+  const meters = Math.max(2, Math.min(60, Math.round(distUnits * (105 / 760))));
+  const tag = flags && flags.fire ? 'Сверхудар' : flags && flags.perfect ? 'Идеальный тайминг' : flags && flags.chip ? 'Переброс' : flags && flags.finesse ? 'Закрученный' : kmh >= 104 ? 'Пушечный удар' : 'Удар';
+  return { kmh, meters, tag, notable: !!(flags && (flags.fire || flags.perfect)) || kmh >= 98 || meters >= 22 };
+}
 function kickBall(c, dx, dy, power, kind, lift, customSpin, customTopspin) {
+  const shotFlags = _pendingShotFlagsV81;
+  _pendingShotFlagsV81 = null;
   if (c && c.utCard) {
     const stat = kind === 'pass' ? c.utCard.pas : c.utCard.sho;
     power *= 0.82 + clamp((stat || 65) / 100, 0, 1) * 0.36;
@@ -5721,6 +5898,7 @@ function kickBall(c, dx, dy, power, kind, lift, customSpin, customTopspin) {
   ball.curve = 0; ball.topspin = 0; ball.crossT = 0; ball.crossTeam = -1;
   ball.carrier = null;
   if (ball.holder) { ball.holder.hold = 0; ball.holder = null; }
+  const wasFireShot = c.milk > 0 || (ball.fire || 0) > 0;
   if (c.milk > 0) { power *= 1.48; c.milk = 0; c.milkT = 0; ball.fire = 180; }
   { const bx = ball.x - c.x, by = ball.y - c.y, q = (dx * bx + dy * by) / (Math.hypot(bx, by) || 1); if (q < 0 && kind !== 'pass') power *= 0.85 + 0.15 * (1 + q); }   // бить «назад» слабее
   if (matchCfg && matchCfg.customMode === 'foottennis') {
@@ -5753,9 +5931,13 @@ function kickBall(c, dx, dy, power, kind, lift, customSpin, customTopspin) {
     ball.recv = bm; ball.recvT = bm ? 90 : 0;
   }
   if (c.ctrl || _fxRandV72() < 0.18) SFX.creature(c.tdef.kind, false, sPan(c.x));
+  if (kind !== 'shot') ball._shotMetaV81 = null;
   if (kind === 'shot') {
     const gxD = c.team === 0 ? FX + FW : FX;
-    ball._shotDistV72 = Math.hypot(gxD - ball.x, H / 2 - ball.y);
+    const distGoalShot = Math.hypot(gxD - ball.x, H / 2 - ball.y);
+    ball._shotDistV72 = distGoalShot;
+    ball._shotMetaV81 = computeShotMetaFallbackV81(Math.hypot(ball.vx, ball.vy), distGoalShot, Object.assign({ fire: wasFireShot }, shotFlags || {}));
+    if (c && c.ctrl && ball._shotMetaV81.notable) { _shotChipUntilV81 = clock + 140; renderChips(); }
     if (c) c.mShots = (c.mShots || 0) + 1;
     const r = classifyShot(c.team);
     if (r > 0) {
@@ -5796,20 +5978,8 @@ function launchCross(c, dx, dy, dist, ax, ay) {
   }
   SFX.cross(sPan(ball.x));
 }
-function doPass(c, ax, ay, lobReq, isCross, isThrough, isLobThrough) {
+function selectPassTargetV81(c, ix, iy, isCross, isThrough, isLobThrough) {
   if (!c) return null;
-  const distance = dBall(c);
-  const ownsBall = canPassFrom(c);
-  if (!ownsBall || (ball.holder && ball.holder !== c)) return null;
-
-  // If the ball is being dribbled, release it from just in front of the player.
-  let ix = ax, iy = ay, mag = Math.hypot(ix, iy);
-  if (mag < 0.2) { ix = Math.cos(c.ang); iy = -Math.sin(c.ang); mag = Math.hypot(ix, iy) || 1; }
-  ix /= mag; iy /= mag;
-  if (ball.carrier === c || distance <= CR + BR + 18) {
-    ball.x = c.x + ix * (CR + BR + 3);
-    ball.y = c.y + iy * (CR + BR + 3);
-  }
   const inside = c.team === 0 ? 1 : -1;
   const goalX = c.team === 0 ? FX + FW : FX;
   const maxD = isLobThrough ? 540 : 450;
@@ -5841,6 +6011,25 @@ function doPass(c, ax, ay, lobReq, isCross, isThrough, isLobThrough) {
         : dot * 2.8 + forward * 0.5 + openness * 0.55 - d / 700;
     if (sc > bestScore) { bestScore = sc; best = m; }
   }
+  return best;
+}
+function doPass(c, ax, ay, lobReq, isCross, isThrough, isLobThrough) {
+  if (!c) return null;
+  const distance = dBall(c);
+  const ownsBall = canPassFrom(c);
+  if (!ownsBall || (ball.holder && ball.holder !== c)) return null;
+
+  // If the ball is being dribbled, release it from just in front of the player.
+  let ix = ax, iy = ay, mag = Math.hypot(ix, iy);
+  if (mag < 0.2) { ix = Math.cos(c.ang); iy = -Math.sin(c.ang); mag = Math.hypot(ix, iy) || 1; }
+  ix /= mag; iy /= mag;
+  if (ball.carrier === c || distance <= CR + BR + 18) {
+    ball.x = c.x + ix * (CR + BR + 3);
+    ball.y = c.y + iy * (CR + BR + 3);
+  }
+  const inside = c.team === 0 ? 1 : -1;
+  const goalX = c.team === 0 ? FX + FW : FX;
+  const best = selectPassTargetV81(c, ix, iy, isCross, isThrough, isLobThrough);
   if (!best) {
     if (isCross) {
       const targetX = goalX - inside * 95;
@@ -7133,6 +7322,7 @@ function renderChips() {
   if (p && p.cow) { const c = p.cow; if (c.shieldT > 0) t += '<span class="chip chip-tac-live on">🛡 корпус</span>'; if (c.speedBoost > 0) t += `<span class="chip">⚡ ${Math.ceil(c.speedBoost / 60)}с</span>`; if (c.milk > 0) t += '<span class="chip">🥛 сверхудар</span>'; if (c.skillBurstT > 0) t += '<span class="chip">✨ финт</span>'; }
   if (state === 'play' && stats && stats.passStreak && stats.passStreak[0] >= 3) t += `<span class="chip chip-streak">⚡ Тики-така ×${stats.passStreak[0]}</span>`;
   if (p && p.perfectShotT > 0) t += '<span class="chip chip-perfect">🎯 ТОЧНЫЙ УДАР!</span>';
+  if (state === 'play' && ball._shotMetaV81 && clock < _shotChipUntilV81) t += `<span class="chip chip-shot">🚀 ${ball._shotMetaV81.kmh} км/ч · ${ball._shotMetaV81.meters} м</span>`;
   let freeze0 = false, freeze1 = false;
   for (let i = 0; i < cows.length; i++) { const o = cows[i]; if (o.freeze > 0) { if (o.team === 0) freeze0 = true; else if (o.team === 1) freeze1 = true; } }
   if (freeze0) t += '<span class="chip">❄ заморожены</span>';
@@ -7547,10 +7737,14 @@ function goal(team) {
   }
   say('goal', true);
   const col = hex(sideTeam[team].c1);
-  bannerEl().innerHTML = `<div class="gb" style="--tc:${col}"><div><div class="gt">${headline}</div><div class="gs">${scorerName} · ${sideTeam[team].name} · ${score[0]} : ${score[1]}</div></div></div>`;
+  const telApi = window.CowballModules && window.CowballModules.matchTelemetry;
+  const gMeta = (telApi && typeof telApi.formatGoalBroadcastMeta === 'function')
+    ? telApi.formatGoalBroadcastMeta({ scorerName, teamName: sideTeam[team].name, scoreA: score[0], scoreB: score[1], matchMin, ownGoal, shotMeta: ball._shotMetaV81 || null })
+    : { headlineLine: `${scorerName} · ${sideTeam[team].name} · ${score[0]} : ${score[1]}`, detailLine: ownGoal ? `${matchMin}' · Автогол` : (ball._shotMetaV81 ? `${matchMin}' · ${ball._shotMetaV81.tag} · ${ball._shotMetaV81.kmh} км/ч · ${ball._shotMetaV81.meters} м` : `${matchMin}'`) };
+  bannerEl().innerHTML = `<div class="gb" style="--tc:${col}"><div><div class="gt">${headline}</div><div class="gs">${cbEsc(gMeta.headlineLine)}<span class="gs-meta">${cbEsc(gMeta.detailLine)}</span></div></div></div>`;
 }
 function afterGoal() {
-  bannerEl().innerHTML = ''; clearParticles(); _goalHuddlersV57 = [];
+  bannerEl().innerHTML = ''; clearParticles(); _goalHuddlersV57 = []; ball._shotMetaV81 = null; _shotChipUntilV81 = 0;
   if (timeLeft <= 0 || (settings.mutGoldenGoal && !matchCfg.training && score[0] !== score[1])) endMatch(); else { resetPositions(); beginReady(false); }
 }
 function endMatch() { beginOutro(); }
@@ -7984,6 +8178,21 @@ function syncScene(dt) {
     const m = markers[i], p = players[i], on = showM && p && p.cow; m.r.visible = m.a.visible = !!on; if (!on) continue;
     const c = p.cow; m.r.position.set(wx(c.x), 0.04, wz(c.y)); m.a.position.set(wx(c.x), 2.7 + Math.sin(clock * 0.12) * 0.15, wz(c.y)); if (!frozen) m.a.rotation.y = clock * 0.05;
   }
+  let passTargetCow = null;
+  if (state === 'play' && players[0] && players[0].cow && canPassFrom(players[0].cow)) {
+    const p0 = players[0], c0 = p0.cow, inp0 = p0.input;
+    let ix0 = inp0 ? inp0.x : 0, iy0 = inp0 ? inp0.y : 0;
+    const m0 = Math.hypot(ix0, iy0);
+    if (m0 < 0.2) { ix0 = Math.cos(c0.ang); iy0 = -Math.sin(c0.ang); }
+    else { ix0 /= m0; iy0 /= m0; }
+    passTargetCow = selectPassTargetV81(c0, ix0, iy0, false, false, false);
+  }
+  passTargetRingV81.visible = !!passTargetCow;
+  if (passTargetCow) {
+    passTargetRingV81.position.set(wx(passTargetCow.x), 0.044, wz(passTargetCow.y));
+    const pPulse = 1 + Math.sin(clock * 0.24) * 0.06;
+    passTargetRingV81.scale.set(pPulse, pPulse, 1);
+  }
   if (!frozen) ball.hitSquash = Math.max(0, (ball.hitSquash || 0) * Math.pow(0.76, dt));
   const bSq = ball.hitSquash || 0, bMulV57 = BVIS * (settings.mutBigBall ? 1.45 : 1);
   ballMesh.scale.set(bMulV57 * (1 + bSq * 0.42), bMulV57 * (1 - bSq * 0.72), bMulV57 * (1 + bSq * 0.42));
@@ -8027,30 +8236,53 @@ function syncScene(dt) {
           d.g.position.set(d.bx + Math.sin(clock * 0.035 + di) * 0.55, d.by + (cheer ? Math.abs(Math.sin(clock * 0.25 + di)) * 0.35 : Math.abs(Math.sin(clock * 0.05 + di)) * 0.04), d.bz);
           if (d.armL) d.armL.rotation.x = Math.sin(clock * (excitement ? 0.3 : 0.09) + di) * (excitement ? 0.9 : 0.35);
           if (d.armR) d.armR.rotation.x = -Math.sin(clock * (excitement ? 0.3 : 0.09) + di) * (excitement ? 0.9 : 0.35);
-        } else {
-          d.g.position.y = d.by + (cheer ? Math.abs(Math.sin(clock * 0.24 + di)) * 0.22 : Math.sin(clock * 0.04 + di) * 0.02);
-          if (d.head) d.head.rotation.y = Math.sin(clock * 0.03 + di) * 0.28;
+        } else if (d.role === 'subsIM' && (cheer || (Math.floor(clock) % 3 === 0))) {
+          const dm = d.dummy, subs = d.subs;
+          for (let si = 0; si < subs.length; si++) {
+            const s = subs[si];
+            const yOff = cheer ? Math.abs(Math.sin(clock * 0.24 + si)) * 0.22 : Math.sin(clock * 0.04 + si) * 0.015;
+            dm.position.set(s.bx, s.by + 0.24 + yOff, s.bz);
+            dm.rotation.set(0, 0, 0);
+            dm.scale.set(0.32, 0.42, 0.26);
+            dm.updateMatrix();
+            s.kitIM.setMatrixAt(s.slot, dm.matrix);
+            dm.position.set(s.bx, s.by + 0.56 + yOff, s.bz + 0.04);
+            dm.rotation.set(0, Math.sin(clock * 0.03 + si) * 0.28, 0);
+            dm.scale.set(1, 1, 1);
+            dm.updateMatrix();
+            d.headIM.setMatrixAt(si, dm.matrix);
+          }
+          d.kit0IM.instanceMatrix.needsUpdate = true;
+          d.kit1IM.instanceMatrix.needsUpdate = true;
+          d.headIM.instanceMatrix.needsUpdate = true;
         }
       }
     }
     pyroSmokeAmtV68 = Math.max(0, pyroSmokeAmtV68 - dt * 0.008);
     if (_spiderCamV79) {
-      const fSc = fieldVisualScale || 1;
-      const sxT = clamp(wx(ball.x) * 0.65, -hx * fSc * 0.85, hx * fSc * 0.85);
-      const szT = clamp(wz(ball.y) * 0.52, -hz * fSc * 0.70, hz * fSc * 0.70);
-      const syT = 13.4 + Math.sin(clock * 0.024) * 0.32;
-      const spPod = _spiderCamV79.pod, cp = _spiderCamV79.cPos, anc = _spiderCamV79.anchors;
-      const lf = 1 - Math.pow(0.92, dt);
-      spPod.position.x = lerp(spPod.position.x, sxT, lf);
-      spPod.position.y = lerp(spPod.position.y, syT, lf);
-      spPod.position.z = lerp(spPod.position.z, szT, lf);
-      spPod.rotation.y = Math.atan2(wx(ball.x) - spPod.position.x, wz(ball.y) - spPod.position.z);
-      for (let ai = 0; ai < 4; ai++) {
-        const k6 = ai * 6;
-        cp[k6] = spPod.position.x; cp[k6 + 1] = spPod.position.y + 0.18; cp[k6 + 2] = spPod.position.z;
-        cp[k6 + 3] = anc[ai][0]; cp[k6 + 4] = anc[ai][1]; cp[k6 + 5] = anc[ai][2];
+      const showSpider = !(__cbIsSoftwareGl || settings.powerSave || gfxLevel() === 'low');
+      if (_spiderCamV79.grp && _spiderCamV79.grp.visible !== showSpider) _spiderCamV79.grp.visible = showSpider;
+      if (showSpider) {
+        const fSc = fieldVisualScale || 1;
+        const sxT = clamp(wx(ball.x) * 0.65, -hx * fSc * 0.85, hx * fSc * 0.85);
+        const szT = clamp(wz(ball.y) * 0.52, -hz * fSc * 0.70, hz * fSc * 0.70);
+        const syT = 13.4 + Math.sin(clock * 0.024) * 0.32;
+        const spPod = _spiderCamV79.pod, cp = _spiderCamV79.cPos, anc = _spiderCamV79.anchors;
+        const prevX = spPod.position.x, prevY = spPod.position.y, prevZ = spPod.position.z;
+        const lf = 1 - Math.pow(0.92, dt);
+        spPod.position.x = lerp(prevX, sxT, lf);
+        spPod.position.y = lerp(prevY, syT, lf);
+        spPod.position.z = lerp(prevZ, szT, lf);
+        spPod.rotation.y = Math.atan2(wx(ball.x) - spPod.position.x, wz(ball.y) - spPod.position.z);
+        if (Math.abs(spPod.position.x - prevX) + Math.abs(spPod.position.y - prevY) + Math.abs(spPod.position.z - prevZ) > 0.002) {
+          for (let ai = 0; ai < 4; ai++) {
+            const k6 = ai * 6;
+            cp[k6] = spPod.position.x; cp[k6 + 1] = spPod.position.y + 0.18; cp[k6 + 2] = spPod.position.z;
+            cp[k6 + 3] = anc[ai][0]; cp[k6 + 4] = anc[ai][1]; cp[k6 + 5] = anc[ai][2];
+          }
+          _spiderCamV79.cGeo.attributes.position.needsUpdate = true;
+        }
       }
-      _spiderCamV79.cGeo.attributes.position.needsUpdate = true;
     }
     if (lampBeaconsV79.length) {
       const bShowNight = !!(curEnv && (curEnv.tod !== 'day' || curEnv.weather !== 'clear'));
@@ -8146,6 +8378,7 @@ function syncScene(dt) {
     const amp = 0.09 + Math.min(0.24, spd * 0.045), freq = 3.6 + Math.min(3.4, spd * 0.65);
     const dm = _cornerFlagsV61.dummy, bases = _cornerFlagsV61.bases, fm = _cornerFlagsV61.mesh, pm = _cornerFlagsV61.polesMesh;
     const stepDt = Math.min(dt, 2.5);
+    let _polesDirtyV82 = false;
     for (let i = 0; i < bases.length; i++) {
       const b = bases[i], wAng = spd > 0.15 ? Math.atan2(-wyv, wxv) : b.baseYaw, ph = tSec * freq + i * 1.37;
       const bdX = bX - b.px, bdZ = bZ - b.pz, bDist2 = bdX * bdX + bdZ * bdZ;
@@ -8168,12 +8401,16 @@ function syncScene(dt) {
       b.vz += (-0.19 * b.bz - 0.16 * b.vz) * stepDt;
       b.bx = clamp(b.bx + b.vx * stepDt, -0.55, 0.55);
       b.bz = clamp(b.bz + b.vz * stepDt, -0.55, 0.55);
+      const deflected = Math.abs(b.bx) + Math.abs(b.bz) + Math.abs(b.vx) + Math.abs(b.vz) > 0.0005;
+      if (!deflected) { b.bx = b.bz = b.vx = b.vz = 0; }
       const tiltX = b.bz, tiltZ = -b.bx;
-      if (pm) {
+      if (pm && (deflected || !b._poleRestSynced)) {
         dm.position.set(b.px + b.bx * 0.5, 0.69 * (1 - (b.bx * b.bx + b.bz * b.bz) * 0.35), b.pz + b.bz * 0.5);
         dm.rotation.set(tiltX, 0, tiltZ);
         dm.updateMatrix();
         pm.setMatrixAt(i, dm.matrix);
+        b._poleRestSynced = !deflected;
+        _polesDirtyV82 = true;
       }
       dm.position.set(b.px + b.bx * 0.85, 1.06 - (b.bx * b.bx + b.bz * b.bz) * 0.32, b.pz + b.bz * 0.85);
       dm.rotation.set(tiltX, wAng + Math.sin(ph) * amp, tiltZ + Math.sin(ph * 1.45 + 0.6) * (0.04 + Math.min(0.08, spd * 0.015)));
@@ -8181,7 +8418,7 @@ function syncScene(dt) {
       fm.setMatrixAt(i, dm.matrix);
     }
     fm.instanceMatrix.needsUpdate = true;
-    if (pm) pm.instanceMatrix.needsUpdate = true;
+    if (pm && typeof _polesDirtyV82 !== 'undefined' && _polesDirtyV82) pm.instanceMatrix.needsUpdate = true;
   }
   // Камера: трансляция, Pro-вид, предсказание мяча, многоракурсные голы и повторы
   if (!frozen) {
@@ -9020,7 +9257,9 @@ function teamGo() {
     f.my = f.cur; settings.myTeam = f.cur; save();
     if (f.mode === 'comp') { comp = newComp(f.comp, f.cur); settings.comp = comp; hubTab = 0; save(); enterHub(); return; }
     if (f.mode === 'myteam') { enterMenuScene(); show('ward'); renderWard(); return; }
-    f.step = 1; f.cur = f.mode === 'versus' ? null : 'rand'; f.balancedOpp = null; f.leaguePick = null; renderTeams(); return;
+    f.step = 1; f.cur = f.mode === 'versus' ? null : 'rand'; f.balancedOpp = null; f.leaguePick = null; renderTeams();
+    const wc = document.querySelector('#sc-teams .wcol'); if (wc) wc.scrollTop = 0;
+    return;
   }
   const eligible = teamsEligibleForFlow(f); const oppPool = eligible.filter(t => t.id !== f.my); const opp = f.cur === 'rand' ? pick(oppPool.length ? oppPool : teamsForFlow(f).filter(t => t.id !== f.my)) : f.cur === 'balanced' ? (oppPool.find(t => t.id === f.balancedOpp) || balancedOpponent(f, oppPool)) : teamById(f.cur), mine = teamById(f.my);
   if (!opp) return;
@@ -9759,7 +9998,8 @@ function cbRenderRecords(){const rows=settings.localRecords||[];return `<div cla
 
 // A) Случайные масти построены через уже существующую геометрию и кэш, без создания объектов в каждом кадре.
 const cbCoats=[{fur:0xffffff,dark:0x25282d},{fur:0xd8c3a0,dark:0x6b4d32},{fur:0x777b82,dark:0x25252a},{fur:0xeee4ce,dark:0x9c6f4c},{fur:0x2b2d36,dark:0x101116}];
-const _cbMakeCow=makeCow;makeCow=function(team,role,hat){if(!settings.coatVariety)return _cbMakeCow(team,role,hat);const idx=(_fxRandV72()*cbCoats.length)|0,coat=cbCoats[idx],variant=Object.assign({},team,{id:String(team.id)+'-coat'+idx,fur:team.fur==null?coat.fur: (idx===0?team.fur:coat.fur),dark:team.dark==null?coat.dark:(idx===0?team.dark:coat.dark)});return _cbMakeCow(variant,role,hat);};
+let _coatSlotV82=0;
+const _cbMakeCow=makeCow;makeCow=function(team,role,hat){if(!settings.coatVariety)return _cbMakeCow(team,role,hat);const tid=String(team&&team.id||'');let h=0;for(let i=0;i<tid.length;i++)h=(h*31+tid.charCodeAt(i))|0;const idx=Math.abs(h+(_coatSlotV82++))%3,coat=cbCoats[idx],variant=Object.assign({},team,{id:tid+'-coat'+idx,fur:team.fur==null?coat.fur:(idx===0?team.fur:coat.fur),dark:team.dark==null?coat.dark:(idx===0?team.dark:coat.dark)});return _cbMakeCow(variant,role,hat);};
 // B) Custom kit templates affect the actual match scene, but only after the player explicitly activates one.
 const _cbBuildMatch=buildMatch;buildMatch=function(cfg){let use=cfg;if(settings.useCustomForm&&!cfg?.utManaged){const t=settings.kitTemplates[settings.activeFormTemplate]||settings.kitTemplates[0];use=Object.assign({},cfg,{tA:Object.assign({},cfg.tA,{c1:parseInt(t.c1.slice(1),16),c2:parseInt(t.c2.slice(1),16),pat:t.pat})});}return _cbBuildMatch(use);};
 // C) Football rules are evaluated at the instant of the touch, not from the final receiver position.
@@ -10193,6 +10433,7 @@ async function init() {
   if (window.CowballModules?.ready) attachModulesV72();
   else window.addEventListener('cowball-modules-ready', attachModulesV72, { once: true });
   try { syncScene(0); renderer.render(scene, camera); } catch (_) {}
+  resizeGL._sceneReady = true;
   renderHome();
   const sp = $('splash'); if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
   if (autostart) {
@@ -11327,9 +11568,25 @@ utxApplyLanguage=function(){const r=_applyLanguageGroup1V26();document.documentE
 // Всё строится один раз (InstancedMesh, общие материалы, без работы в кадре), не добавляет света и теней.
 let dugoutCowsV57 = [];
 var _sdV28 = null;
+var _dugoutKitMatsV28 = null;
+function syncDugoutKitColorsV28() {
+  if (!_dugoutKitMatsV28) return;
+  const c0 = (typeof sideKit !== 'undefined' && sideKit[0] && sideKit[0] !== 0xffffff)
+    ? sideKit[0]
+    : ((typeof sideTeam !== 'undefined' && sideTeam[0] && sideTeam[0].c1) ? sideTeam[0].c1 : 0x2f6bff);
+  const c1 = (typeof sideKit !== 'undefined' && sideKit[1] && sideKit[1] !== 0xffffff)
+    ? sideKit[1]
+    : ((typeof sideTeam !== 'undefined' && sideTeam[1] && sideTeam[1].c1) ? sideTeam[1].c1 : 0xe23b3b);
+  const { kit0, kit1, seat0M, seat1M } = _dugoutKitMatsV28;
+  if (kit0 && kit0.color) kit0.color.setHex(c0);
+  if (kit1 && kit1.color) kit1.color.setHex(c1);
+  if (seat0M && seat0M.color) seat0M.color.setHex(c0).multiplyScalar(0.58);
+  if (seat1M && seat1M.color) seat1M.color.setHex(c1).multiplyScalar(0.58);
+}
 function stadiumDetailV28() {
   try {
     dugoutCowsV57 = [];
+    _dugoutKitMatsV28 = null;
     for (let i = snowTrimV57.length - 1; i >= 0; i--) { if (snowTrimV57[i]?.userData?.isDugoutTrim) snowTrimV57.splice(i, 1); }
     if (_sdV28) { if (_sdV28.parent) _sdV28.parent.remove(_sdV28); (_sdV28.userData.own || []).forEach(o => o && o.dispose && o.dispose()); _sdV28 = null; }
     if (!standRoot) return;
@@ -11350,8 +11607,20 @@ function stadiumDetailV28() {
         dummy.position.set(t[0], t[1], t[2]); dummy.rotation.set(0, t[3] || 0, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im);
     };
-    const strip = (c, x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0)), lam(c)); own.push(m.geometry); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, -0.012, (z0 + z1) / 2); g.add(m); };
-    const ground = c => { strip(c, -170, 170, -170, -Zn); strip(c, -170, 170, Zs, 170); strip(c, -170, -Xo, -Zn, Zs); strip(c, Xo, 170, -Zn, Zs); };
+    const mergedPlanes = (mat, rects) => {
+      const parts = [], tmp = [];
+      for (let i = 0; i < rects.length; i++) {
+        const [x0, x1, z0, z1] = rects[i];
+        const p = new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0));
+        p.rotateX(-Math.PI / 2); tmp.push(p);
+        parts.push({ g: p, x: (x0 + x1) / 2, y: -0.012, z: (z0 + z1) / 2 });
+      }
+      const m = new THREE.Mesh(mergeGeos(parts), mat);
+      own.push(m.geometry); g.add(m);
+      tmp.forEach(p => p.dispose());
+    };
+    const strip = (c, x0, x1, z0, z1) => mergedPlanes(lam(c), [[x0, x1, z0, z1]]);
+    const ground = c => mergedPlanes(lam(c), [[-170, 170, -170, -Zn], [-170, 170, Zs, 170], [-170, -Xo, -Zn, Zs], [Xo, 170, -Zn, Zs]]);
     const dark = lam(0x2a303c), steel = lam(0x8a94a6), glow = bas(0xfff6d8);
 
     // --- прожекторные мачты в четырёх углах (у всех стилей) ---
@@ -11384,11 +11653,8 @@ function stadiumDetailV28() {
     } else if (mode === 'coastal') {
       // море за торцами, песчаный пляж, пальмы с текстурами, маяк
       const sandMat = lam(0xe6d29a); cbLoadTex('sand-desert.png', { rx: 10, ry: 10 }, tx => { sandMat.map = tx; sandMat.needsUpdate = true; });
-      const sandGeoL = new THREE.PlaneGeometry(Math.abs(-170 - (-Xo)), Math.abs(Zs - (-Zn))), sandGeoR = new THREE.PlaneGeometry(Math.abs(170 - Xo), Math.abs(Zs - (-Zn)));
-      own.push(sandGeoL, sandGeoR);
-      const sL = new THREE.Mesh(sandGeoL, sandMat); sL.rotation.x = -Math.PI / 2; sL.position.set((-170 - Xo) / 2, -0.012, (Zs - Zn) / 2); g.add(sL);
-      const sR = new THREE.Mesh(sandGeoR, sandMat); sR.rotation.x = -Math.PI / 2; sR.position.set((Xo + 170) / 2, -0.012, (Zs - Zn) / 2); g.add(sR);
-      strip(0x1b8fb0, -170, -Xo - 22, -Zn, Zs); strip(0x1b8fb0, Xo + 22, 170, -Zn, Zs);
+      mergedPlanes(sandMat, [[-170, -Xo, -Zn, Zs], [Xo, 170, -Zn, Zs]]);
+      mergedPlanes(lam(0x1b8fb0), [[-170, -Xo - 22, -Zn, Zs], [Xo + 22, 170, -Zn, Zs]]);
       const trunks = [], tops = [], n = lite ? 8 : 22;
       for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1, z = -Zn + 6 + rnd() * (Zn + Zs - 12), x = side * (Xo + 4 + rnd() * 14), h = 5 + rnd() * 3;
         trunks.push([x, h / 2, z, 0, .28, h, .28]); tops.push([x, h + .8, z, rnd() * 6, 2.6, 1.1, 2.6]); }
@@ -11404,7 +11670,7 @@ function stadiumDetailV28() {
       inst(BOX, cy, [[-Xo + 1, 11, (Zs - Zn) / 2, 0, .35, .35, Zn + Zs], [Xo - 1, 11, (Zs - Zn) / 2, 0, .35, .35, Zn + Zs]]);
       const st = []; for (let i = -3; i <= 3; i++) { st.push([i * (outer / 3.2), 9, -Zn - 2, 0, .5, 18, .5]); st.push([i * (outer / 3.2), 9, Zs + 2, 0, .5, 18, .5]); }
       inst(BOX, lime, st);
-      if (!lite) { strip(0x1a1030, -170, 170, -170, -Zn); strip(0x1a1030, -170, 170, Zs, 170); }
+      if (!lite) mergedPlanes(lam(0x1a1030), [[-170, 170, -170, -Zn], [-170, 170, Zs, 170]]);
     } else if (mode === 'royal') {
       // золотые башни с куполами, знамёна и парадная арка
       const gold = lam(0xe0b341), stone = lam(0xcfc5d8), red = lam(0x9b1d3a);
@@ -11417,8 +11683,7 @@ function stadiumDetailV28() {
       const sandGround = lam(0xd9b77a), sand = lam(0xc99a5c), sandD = lam(0xb98a4e), pyrM = lam(0xd8b06a), p = [];
       cbLoadTex('sand-desert.png', { rx: 18, ry: 18 }, tx => { sandGround.map = tx; sandGround.needsUpdate = true; });
       cbLoadTex('sand-desert.png', { rx: 4, ry: 4 }, tx => { pyrM.map = tx; sand.map = tx; pyrM.needsUpdate = sand.needsUpdate = true; });
-      const gStrip = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0)), sandGround); own.push(m.geometry); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, -0.012, (z0 + z1) / 2); g.add(m); };
-      gStrip(-170, 170, -170, -Zn); gStrip(-170, 170, Zs, 170); gStrip(-170, -Xo, -Zn, Zs); gStrip(Xo, 170, -Zn, Zs);
+      mergedPlanes(sandGround, [[-170, 170, -170, -Zn], [-170, 170, Zs, 170], [-170, -Xo, -Zn, Zs], [Xo, 170, -Zn, Zs]]);
       xs(-outer, outer, 9).forEach(x => { p.push([x, 6, -Zn + 2, 0, 2, 12, 2], [x, 6, Zs - 2, 0, 2, 12, 2]); });
       inst(BOX, sand, p); inst(BOX, sandD, [[0, 12.6, -Zn + 2, 0, outer * 2 + 3, 1.4, 2.6], [0, 12.6, Zs - 2, 0, outer * 2 + 3, 1.4, 2.6]]);
       inst(PYR, pyrM, [[-(Xo + 40), 17, -hz - 20, Math.PI / 4, 24, 34, 24], [-(Xo + 70), 12, hz + 20, Math.PI / 4, 16, 24, 16], [Xo + 55, 14, -hz - 10, Math.PI / 4, 20, 28, 20]]);
@@ -11432,8 +11697,7 @@ function stadiumDetailV28() {
       cbLoadTex('snow-sparkle.png', { rx: 3, ry: 3 }, tx => { snowM.map = tx; snowM.needsUpdate = true; });
       cbLoadTex('wood-bark.png', { rx: 2, ry: 2 }, tx => { wTrunk.map = tx; wTrunk.needsUpdate = true; });
       cbLoadTex('tree-foliage.png', { rx: 2, ry: 2 }, tx => { wPine.map = tx; wPine.needsUpdate = true; });
-      const sStrip = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0)), snowG); own.push(m.geometry); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, -0.012, (z0 + z1) / 2); g.add(m); };
-      sStrip(-170, 170, -170, -Zn); sStrip(-170, 170, Zs, 170); sStrip(-170, -Xo, -Zn, Zs); sStrip(Xo, 170, -Zn, Zs);
+      mergedPlanes(snowG, [[-170, 170, -170, -Zn], [-170, 170, Zs, 170], [-170, -Xo, -Zn, Zs], [Xo, 170, -Zn, Zs]]);
       const pine = [], pine2 = [], trunk = [], n = lite ? 12 : 40;
       for (let i = 0; i < n; i++) { const ring = rnd(), sx = rnd() < .5 ? -1 : 1, onSide = rnd() < .5; let x, z;
         if (onSide) { x = sx * (Xo + 3 + rnd() * 26); z = (rnd() * (Zn + Zs)) - Zn; } else { x = (rnd() - .5) * 2 * (outer + 20); z = (rnd() < .5 ? -(Zn + 3 + rnd() * 22) : (Zs + 3 + rnd() * 22)); }
@@ -11450,11 +11714,35 @@ function stadiumDetailV28() {
       const hiVisM = lam(0xeef036), orangeConeM = lam(0xff6b1a), bottleM = bas(0x38bdf8), boardM = lam(0x28743c), blackLensM = lam(0x0d121d);
       own.push(matGlass, tallyM);
 
-      // Walkout player tunnel arch centered behind north touchline
-      inst(BOX, dark, [[0, 1.32, -(hz + 3.25), 0, 2.7, 2.55, 1.2]]);
+      // Walkout player tunnel arch + 4th-official substitution booth centered behind north touchline
+      inst(BOX, dark, [
+        [0, 1.32, -(hz + 3.25), 0, 2.7, 2.55, 1.2],
+        [0, 0.56, -(hz + 1.55), 0, 0.12, 1.12, 0.12],
+        [0, 1.18, -(hz + 1.55), 0, 0.68, 0.42, 0.10]
+      ]);
       inst(BOX, steel, [[-1.38, 1.32, -(hz + 2.70), 0, 0.16, 2.55, 0.22], [1.38, 1.32, -(hz + 2.70), 0, 0.16, 2.55, 0.22], [0, 2.58, -(hz + 2.70), 0, 2.92, 0.18, 0.24]]);
       inst(BOX, bas(0x070b14), [[0, 1.18, -(hz + 2.72), 0, 2.38, 2.32, 0.14]]);
-      inst(BOX, glow, [[0, 2.38, -(hz + 2.66), 0, 2.1, 0.09, 0.08]]);
+      inst(BOX, glow, [
+        [0, 2.38, -(hz + 2.66), 0, 2.1, 0.09, 0.08],
+        [0, 1.18, -(hz + 1.49), 0, 0.56, 0.28, 0.03]
+      ]);
+
+      // Dashed painted technical area markings along north dugouts (batched into 1 mesh)
+      const techParts = [], techFrontZ = -(hz + 0.45), techBackZ = dgZ + 0.92;
+      const techTmp = new THREE.PlaneGeometry(1, 1); techTmp.rotateX(-Math.PI / 2);
+      const addTechDash = (x, z, w, d) => {
+        const pg = techTmp.clone(); pg.scale(w, 1, d);
+        techParts.push({ g: pg, x, y: 0.016, z });
+      };
+      [-6.5, 6.5].forEach(cx => {
+        for (let dx = -2.4; dx <= 2.45; dx += 0.85) addTechDash(cx + dx, techFrontZ, 0.52, 0.08);
+        for (let sx = -1; sx <= 1; sx += 2) {
+          for (let dz = techBackZ; dz <= techFrontZ; dz += 0.55) addTechDash(cx + sx * 2.55, dz, 0.08, 0.34);
+        }
+      });
+      const techMesh = new THREE.Mesh(mergeGeos(techParts), bas(0xe4ebf2));
+      own.push(techMesh.geometry); techParts.forEach(p => p.g.dispose()); techTmp.dispose();
+      g.add(techMesh);
 
       // Dugout steel ribs + sloped smoked-glass roof canopy + rear panel
       inst(BOX, matGlass, [[-6.5, 1.66, dgZ + 0.02, 0, 4.42, 0.08, 1.44], [6.5, 1.66, dgZ + 0.02, 0, 4.42, 0.08, 1.44]]);
@@ -11465,14 +11753,16 @@ function stadiumDetailV28() {
         [-8.64, 1.62, dgZ, 0, 0.10, 0.12, 1.48], [-4.36, 1.62, dgZ, 0, 0.10, 0.12, 1.48],
         [4.36, 1.62, dgZ, 0, 0.10, 0.12, 1.48], [8.64, 1.62, dgZ, 0, 0.10, 0.12, 1.48]
       ]);
-      const kit0 = lam(sideKit[0] || 0x2f6bff), kit1 = lam(sideKit[1] || 0xe23b3b);
+      const kit0 = lam(0x2f6bff), kit1 = lam(0xe23b3b), seat0M = lam(0x1b3e99), seat1M = lam(0x882323);
+      _dugoutKitMatsV28 = { kit0, kit1, seat0M, seat1M };
+      syncDugoutKitColorsV28();
       const seat0 = [], seat1 = [];
       [-1.35, -0.45, 0.45, 1.35].forEach(ox => {
         seat0.push([-6.5 + ox, 0.34, dgZ - 0.15, 0, 0.56, 0.14, 0.54], [-6.5 + ox, 0.66, dgZ - 0.40, 0, 0.52, 0.60, 0.12]);
         seat1.push([6.5 + ox, 0.34, dgZ - 0.15, 0, 0.56, 0.14, 0.54], [6.5 + ox, 0.66, dgZ - 0.40, 0, 0.52, 0.60, 0.12]);
       });
-      inst(BOX, kit0, seat0);
-      inst(BOX, kit1, seat1);
+      inst(BOX, seat0M, seat0);
+      inst(BOX, seat1M, seat1);
 
       // Drinks crates, water bottles, warm-up cones & coaching tactic board
       inst(BOX, dark, [[-9.15, 0.18, dgZ + 0.15, 0, 0.55, 0.32, 0.38], [9.15, 0.18, dgZ + 0.15, 0, 0.55, 0.32, 0.38]]);
@@ -11536,27 +11826,52 @@ function stadiumDetailV28() {
       snowTrimMesh.visible = (curEnv && curEnv.weather === 'snow') || mode === 'winter';
       g.add(snowTrimMesh); snowTrimV57.push(snowTrimMesh);
 
-      const skinM = lam(0xe8d7c6), coatM = lam(0x1f2838);
-      const mkBenchCow = (bx, by, bz, role, kitMat) => {
+      // Cow-styled dugout head (natural cream coat, dark brow, pink cow snout, small horns) + batched sub InstancedMeshes
+      const cowHeadMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      const cowSubHeadGeo = mergeParts([
+        mp(RBX(0.24, 0.22, 0.24, 0.04), 0xf3ead8, [0, 0, 0]),
+        mp(RBX(0.24, 0.07, 0.22, 0.02), 0x262933, [0, 0.09, -0.01]),
+        mp(RBX(0.18, 0.11, 0.09, 0.03), 0xf2a7b5, [0, -0.04, 0.12]),
+        mp(CN(0.025, 0.08, 5), 0xf3e6c4, [-0.09, 0.14, 0]),
+        mp(CN(0.025, 0.08, 5), 0xf3e6c4, [0.09, 0.14, 0])
+      ]);
+      const coatM = lam(0x1f2838);
+      own.push(cowHeadMat, cowSubHeadGeo);
+      const mkCoach = (bx, by, bz) => {
         const dg = new THREE.Group(); dg.position.set(bx, by, bz);
-        const body = new THREE.Mesh(BOX, role === 'coach' ? coatM : kitMat);
-        body.scale.set(role === 'coach' ? 0.34 : 0.32, role === 'coach' ? 0.52 : 0.42, 0.26);
-        body.position.y = role === 'coach' ? 0.44 : 0.26; dg.add(body);
-        const head = new THREE.Mesh(BOX, skinM);
-        head.scale.set(0.24, 0.24, 0.24); head.position.set(0, role === 'coach' ? 0.84 : 0.58, 0.04); dg.add(head);
-        let armL = null, armR = null;
-        if (role === 'coach') {
-          armL = new THREE.Mesh(BOX, coatM); armL.scale.set(0.1, 0.36, 0.1); armL.position.set(-0.24, 0.46, 0.02); dg.add(armL);
-          armR = new THREE.Mesh(BOX, coatM); armR.scale.set(0.1, 0.36, 0.1); armR.position.set(0.24, 0.46, 0.02); dg.add(armR);
-        }
+        const body = new THREE.Mesh(BOX, coatM); body.scale.set(0.34, 0.52, 0.26); body.position.y = 0.44; dg.add(body);
+        const head = new THREE.Mesh(cowSubHeadGeo, cowHeadMat); head.position.set(0, 0.84, 0.04); dg.add(head);
+        const armL = new THREE.Mesh(BOX, coatM); armL.scale.set(0.1, 0.36, 0.1); armL.position.set(-0.24, 0.46, 0.02); dg.add(armL);
+        const armR = new THREE.Mesh(BOX, coatM); armR.scale.set(0.1, 0.36, 0.1); armR.position.set(0.24, 0.46, 0.02); dg.add(armR);
         dg.traverse(o => { o.userData.dynamicV57 = true; });
         g.add(dg);
-        dugoutCowsV57.push({ role, g: dg, bx, by, bz, armL, armR, head });
+        dugoutCowsV57.push({ role: 'coach', g: dg, bx, by, bz, armL, armR, head });
       };
-      [[-6.5, kit0], [6.5, kit1]].forEach(([cx, km], bi) => {
-        mkBenchCow(cx + (bi === 0 ? 2.6 : -2.6), 0.16, dgZ + 0.55, 'coach', km);
-        [-1.35, -0.45, 0.45, 1.35].forEach(ox => mkBenchCow(cx + ox, 0.40, dgZ - 0.12, 'sub', km));
+      mkCoach(-6.5 + 2.6, 0.16, dgZ + 0.55);
+      mkCoach(6.5 - 2.6, 0.16, dgZ + 0.55);
+
+      const subKit0IM = new THREE.InstancedMesh(BOX, kit0, 4);
+      const subKit1IM = new THREE.InstancedMesh(BOX, kit1, 4);
+      const subHeadIM = new THREE.InstancedMesh(cowSubHeadGeo, cowHeadMat, 8);
+      [subKit0IM, subKit1IM, subHeadIM].forEach(im => {
+        im.frustumCulled = false; im.userData.dynamicV57 = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im);
       });
+      const subsList = [];
+      [-6.5, 6.5].forEach((cx, bi) => {
+        const kitIM = bi === 0 ? subKit0IM : subKit1IM;
+        [-1.35, -0.45, 0.45, 1.35].forEach((ox, slot) => {
+          const bx = cx + ox, by = 0.40, bz = dgZ - 0.12, hi = bi * 4 + slot;
+          dummy.position.set(bx, by + 0.24, bz); dummy.rotation.set(0, 0, 0); dummy.scale.set(0.32, 0.42, 0.26); dummy.updateMatrix();
+          kitIM.setMatrixAt(slot, dummy.matrix);
+          dummy.position.set(bx, by + 0.56, bz + 0.04); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+          subHeadIM.setMatrixAt(hi, dummy.matrix);
+          subsList.push({ bx, by, bz, kitIM, slot });
+        });
+      });
+      subKit0IM.instanceMatrix.needsUpdate = true;
+      subKit1IM.instanceMatrix.needsUpdate = true;
+      subHeadIM.instanceMatrix.needsUpdate = true;
+      dugoutCowsV57.push({ role: 'subsIM', subs: subsList, kit0IM: subKit0IM, kit1IM: subKit1IM, headIM: subHeadIM, dummy: new THREE.Object3D() });
     }
     freezeStatic(g);
     standRoot.add(g); _sdV28 = g;
@@ -12393,12 +12708,12 @@ function installCowballPostFXV36() {
         float br = max(max(c.r, c.g), c.b);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         float peak = mix(l, br, 0.45);
-        float knee = 0.18;
-        float thresh = 0.90;
+        float knee = 0.16;
+        float thresh = 1.06;
         float rq = clamp(peak - (thresh - knee), 0.0, 2.0 * knee);
         float soft = (rq * rq) / (4.0 * knee + 0.0001);
         float contrib = max(soft, peak - thresh) / max(peak, 0.0001);
-        return c * clamp(contrib * 1.12, 0.0, 2.2);
+        return c * clamp(contrib * 0.94, 0.0, 2.0);
       }
       void main() {
         vec2 o = uTexel * 1.25;
@@ -12992,9 +13307,10 @@ function installCowballPostFXV36() {
           const rainMelt = _envBlendV77.cur ? clamp(_envBlendV77.cur.rainMix || 0, 0, 1) : 0;
           const wAtten = curEnv.weather === 'fog' ? 0.08 : curEnv.weather === 'rain' ? 0.10 : curEnv.weather === 'snow' ? 0.24 : (1.0 - rainMelt * 0.75);
           const fwdSmooth = smoothstepV68(0.32, 0.74, viewDot);
+          const pitchFade = 0.12 + 0.88 * smoothstepV68(-0.42, -0.04, _sunCamFwdV60.y);
           const edgeX = 1 - smoothstepV68(0.76, 1.05, Math.abs(_sunNdcV60.x));
           const edgeY = 1 - smoothstepV68(0.70, 1.02, Math.abs(_sunNdcV60.y));
-          glareVis = clamp(sp.glare * wAtten * fwdSmooth * edgeX * edgeY, 0, 1.25);
+          glareVis = clamp(sp.glare * wAtten * fwdSmooth * pitchFade * edgeX * edgeY, 0, 1.25);
           u.uSunUv.value.set(_sunNdcV60.x * 0.5 + 0.5, _sunNdcV60.y * 0.5 + 0.5);
           u.uSunColor.value.setHex(sp.coronaC).lerp(_envTmpC.setHex(0xffffff), 0.32);
         }
