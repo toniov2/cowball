@@ -1299,12 +1299,12 @@
       flashPts.visible = !low && (isHighlight || tod === 'night' || tod === 'dusk');
 
       mMat.uniforms.uPixelRatio.value = pixelRatio || 1;
-      mMat.uniforms.uPyroAmt.value = clamp(pyroAmt || 0, 0, 1.5);
+      mMat.uniforms.uPyroAmt.value = isLight ? 0 : clamp(pyroAmt || 0, 0, 1.5);
       // Only show floodlight moths at night around floodlight towers or goal pyro embers — never scatter white dots across daytime turf
       mMat.uniforms.uOpacity.value = isLight ? 0 : ((weather !== 'rain' && tod === 'night') ? 0.36 : 0.0);
-      motePts.visible = !low && (mMat.uniforms.uOpacity.value > 0.01 || pyroAmt > 0.08);
+      motePts.visible = !isLight && (mMat.uniforms.uOpacity.value > 0.01 || pyroAmt > 0.08);
 
-      const wantShaftOp = (low || weather !== 'clear' || tod === 'night')
+      const wantShaftOp = (isLight || weather !== 'clear' || tod === 'night')
         ? 0.0
         : clamp((tod === 'dusk' ? 0.042 : 0.022) * (sunShaftAmt !== undefined ? sunShaftAmt : 0.0), 0.0, 0.05);
       sunShaftMat.uniforms.uOpacity.value = wantShaftOp;
@@ -1312,9 +1312,9 @@
       else sunShaftMat.uniforms.uColor.value.setHex(0xffe9bd);
       sunShaftGroup.visible = wantShaftOp > 0.004;
 
-      const baseMist = weather === 'fog' ? 0.34 : weather === 'rain' ? 0.14 : tod === 'dusk' ? 0.08 : tod === 'night' ? 0.07 : 0.0;
-      mistMat.uniforms.uOpacity.value = isLight ? 0 : baseMist;
-      mistMat.uniforms.uPyroAmt.value = clamp(pyroAmt || 0, 0, 1.5);
+      const baseMist = isLight ? 0.0 : (weather === 'fog' ? 0.34 : weather === 'rain' ? 0.14 : tod === 'dusk' ? 0.08 : tod === 'night' ? 0.07 : 0.0);
+      mistMat.uniforms.uOpacity.value = baseMist;
+      mistMat.uniforms.uPyroAmt.value = isLight ? 0 : clamp(pyroAmt || 0, 0, 1.5);
       mistMesh.visible = !isLight && (baseMist > 0.02 || pyroAmt > 0.02);
 
       const stepDt = Math.max(0, dt || 0);

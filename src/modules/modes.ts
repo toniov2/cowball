@@ -220,6 +220,7 @@ export function createModesModule(
   };
 
   let dailyCache: { challenge: any; leaderboard: any[] } | null = null;
+  let challengeFilter: 'all' | 'todo' = 'all';
 
   /* ---------- A4 Challenges ---------- */
   function openChallengesModal() {
@@ -229,26 +230,52 @@ export function createModesModule(
     const starsMap = (s.challengeStars && typeof s.challengeStars === 'object' ? s.challengeStars : {}) as Record<string, number>;
     const esc = core.esc;
 
-    const totalStars = CHALLENGES.reduce((sum, c) => sum + (Number(starsMap[c.id]) || 0), 0);
-    const cards = CHALLENGES.map((c) => {
-      const earned = Math.min(3, Math.max(0, Number(starsMap[c.id]) || 0));
-      const tA = core.teamById(c.tAId);
-      const tB = core.teamById(c.tBId);
-      const starsStr = '★'.repeat(earned) + '☆'.repeat(3 - earned);
-      return `<div class="cbModeCard">
+    const totalStars = CHALLENGES.reduce((sum, c) => sum + Math.min(3, Math.max(0, Number(starsMap[c.id]) || 0)), 0);
+    const maxStars = CHALLENGES.length * 3;
+    const earnedCoins = CHALLENGES.reduce(
+      (sum, c) => sum + Math.min(3, Math.max(0, Number(starsMap[c.id]) || 0)) * c.coinPerStar,
+      0,
+    );
+    const pct = maxStars > 0 ? Math.round((totalStars / maxStars) * 100) : 0;
+
+    const visibleChallenges =
+      challengeFilter === 'todo'
+        ? CHALLENGES.filter((c) => (Number(starsMap[c.id]) || 0) < 3)
+        : CHALLENGES;
+
+    const cards = visibleChallenges.length
+      ? visibleChallenges
+          .map((c) => {
+            const earned = Math.min(3, Math.max(0, Number(starsMap[c.id]) || 0));
+            const tA = core.teamById(c.tAId);
+            const tB = core.teamById(c.tBId);
+            const starsStr = '★'.repeat(earned) + '☆'.repeat(3 - earned);
+            return `<div class="cbModeCard ${earned >= 3 ? 'is-cleared' : ''}">
         <div class="cbModeHead"><span class="cbModeBadge">${c.badge}</span><b class="cbStars">${starsStr}</b></div>
         <h3>${esc(c.title)}</h3>
         <p class="help sm">${esc(c.desc)}</p>
         <div class="cbModeMeta">${esc(tA.name)} vs ${esc(tB.name)} · ${c.size}×${c.size} · ${c.timeSec}с</div>
         <div class="cbModeGoal">${esc(c.goalHint)}</div>
-        <button class="mi pri" data-a="launchChallenge" data-id="${c.id}">▶ Играть (🪙 ${c.coinPerStar}/★)</button>
+        <button class="mi pri" data-a="launchChallenge" data-id="${c.id}">▶ ${earned > 0 ? 'Переиграть' : 'Играть'} (🪙 ${c.coinPerStar}/★)</button>
       </div>`;
-    }).join('');
+          })
+          .join('')
+      : '<div class="cbFeatureStat">Все сценарии уже пройдены на 3★! Переключи фильтр на «Все», чтобы переиграть любой матч.</div>';
 
     core.openFeatureModal(
       'challenges',
       'Испытания (Moments)',
-      `<div class="cbFeatureStat">Сценарии на перелом матча · Собрано звёзд: <b>${totalStars} / ${CHALLENGES.length * 3}</b></div>
+      `<div class="cbFilterRow">
+         <div class="cbFilterGroup">
+           <button class="cbFilterChip ${challengeFilter === 'all' ? 'on' : ''}" data-a="toggleChallengeFilter" data-v="all">Все (${CHALLENGES.length})</button>
+           <button class="cbFilterChip ${challengeFilter === 'todo' ? 'on' : ''}" data-a="toggleChallengeFilter" data-v="todo">Не пройдены на 3★</button>
+         </div>
+         <div class="cbStarProgress" title="Прогресс звёзд">
+           <span>★ ${totalStars}/${maxStars}</span>
+           <div class="cbStarTrack"><div class="cbStarFill" style="width:${pct}%"></div></div>
+           <span class="cbCoinPill">🪙 ${earnedCoins}</span>
+         </div>
+       </div>
        <div class="cbModeGrid">${cards}</div>
        <button class="mi" data-a="featureClose">Закрыть</button>`,
     );
@@ -463,13 +490,23 @@ export function createModesModule(
         <div class="cbModeCard">
           <div class="cbModeHead"><span class="cbModeBadge">🎾 2 × 2</span><b>Побед: ${Number(best.footTennisWins) || 0}</b></div>
           <h3>Коровий футтеннис 2×2</h3>
-          <p class="help sm">Центральная 3D-сетка делит поле пополам. Максимум 1 отскок на своей половине и переброс выше сетки! Игра до 7 очков.</p>
+          <p class="help sm">Центральная 3D-сетка делит поле пополам. Максимум 1 отскок на своей половине и переброс выше сетки!</p>
+          <div class="cbRulePills">
+            <span class="cbRulePill">До 7 очков</span>
+            <span class="cbRulePill">1 отскок</span>
+            <span class="cbRulePill">🪙 +280 за победу</span>
+          </div>
           <button class="mi pri" data-a="launchFootTennis">▶ Играть в футтеннис</button>
         </div>
         <div class="cbModeCard">
           <div class="cbModeHead"><span class="cbModeBadge">🧤 Вратарь</span><b>Рекорд: ${Number(best.gkSurvival) || 0}</b></div>
           <h3>Выживание вратаря</h3>
-          <p class="help sm">Ты управляешь своим вратарём (A/D, Пробел — бросок/вынос). Отбивай волны возрастающей сложности: кручёные, низовые и парашюты. 3 жизни!</p>
+          <p class="help sm">Управляй вратарём, читай траекторию и отбивай волны ударов: кручёные, низовые и парашюты.</p>
+          <div class="cbRulePills">
+            <span class="cbRulePill">A / D + Пробел</span>
+            <span class="cbRulePill">3 жизни</span>
+            <span class="cbRulePill">Волны ударов</span>
+          </div>
           <button class="mi pri" data-a="launchGkSurvival">▶ Выйти в ворота</button>
         </div>
       </div>
@@ -507,6 +544,13 @@ export function createModesModule(
     const sz = challenge.size || 5;
     const esc = core.esc;
     const ds = (core.getSettings().dailyStats || {}) as Record<string, any>;
+    const weatherNames: Record<string, string> = {
+      clear: 'Ясно',
+      rain: 'Дождь',
+      snow: 'Снег',
+      fog: 'Туман',
+    };
+    const wLabel = weatherNames[String(challenge.weather || 'clear')] || String(challenge.weather || 'Ясно');
 
     core.openFeatureModal(
       'daily',
@@ -515,14 +559,24 @@ export function createModesModule(
         <div>
           <span class="cbModeBadge">📅 ${esc(challenge.date || today)}</span>
           <h3>${esc(tA.name)} vs ${esc(tB.name)}</h3>
-          <p class="help sm">Формат ${sz}×${sz} · Погода: ${esc(challenge.weather)} · Сложность ${challenge.diff === 2 ? 'Высокая' : 'Средняя'}</p>
-          <p class="help sm">Твой рекорд сегодня: <b>${ds.lastDate === today ? ds.bestPoints || 0 : 0} очк.</b></p>
+          <div class="cbRulePills" style="margin-top:6px">
+            <span class="cbRulePill">${sz}×${sz}</span>
+            <span class="cbRulePill">${esc(wLabel)}</span>
+            <span class="cbRulePill">${challenge.diff === 2 ? 'Высокая' : 'Средняя'}</span>
+            <span class="cbRulePill">Рекорд: ${ds.lastDate === today ? ds.bestPoints || 0 : 0} очк.</span>
+          </div>
+          <div class="cbRulePills" style="margin-top:6px">
+            <span class="cbRulePill">Победа +300</span>
+            <span class="cbRulePill">Разница ×40</span>
+            <span class="cbRulePill">Гол +15</span>
+            <span class="cbRulePill">xG ×10</span>
+          </div>
         </div>
         <button class="mi pri" data-a="launchDailyMatch">▶ Сыграть матч дня</button>
       </div>
       <div class="nxPanel">
         <h3>Глобальная таблица дня</h3>
-        ${lb.length ? lb.slice(0, 10).map((r, i) => `<div class="cbLbRow"><b>#${i + 1}</b><span>${esc(r.name)} (${r.scoreFor}:${r.scoreAgainst})</span><strong>${r.points} очк.</strong></div>`).join('') : '<p class="help sm">Пока нет результатов за сегодня — стань первым лидером!</p>'}
+        ${lb.length ? lb.slice(0, 10).map((r, i) => `<div class="cbLbRow ${i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : ''}"><b>#${i + 1}</b><span>${esc(r.name)} (${r.scoreFor}:${r.scoreAgainst})</span><strong>${r.points} очк.</strong></div>`).join('') : '<p class="help sm">Пока нет результатов за сегодня — стань первым лидером!</p>'}
       </div>
       <button class="mi" data-a="featureClose">Закрыть</button>`,
     );
@@ -618,6 +672,10 @@ export function createModesModule(
 
   const actions: Record<string, (d?: Record<string, any>) => any> = {
     challenges: () => openChallengesModal(),
+    toggleChallengeFilter: (d = {}) => {
+      challengeFilter = d.v === 'todo' ? 'todo' : 'all';
+      openChallengesModal();
+    },
     launchChallenge: (d = {}) => launchChallenge(String(d.id || '')),
     openClubCreator: () => openClubCreatorModal(),
     ccStat(d = {}) {

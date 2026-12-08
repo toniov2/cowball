@@ -21,6 +21,8 @@ import { createReplayModule } from './modules/replay';
 import * as i18nDictMod from './modules/i18n-dict';
 import { createCowballAssetAudio } from './modules/audio-assets';
 import * as matchTelemetryMod from './core/matchTelemetry';
+import * as cameraRigMod from './core/camera-rig';
+import * as lodQualityMod from './core/lod-quality';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -105,6 +107,8 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   i18nDict: i18nDictMod as unknown as Record<string, unknown>,
   audioAssets: audioAssetsMod as unknown as Record<string, unknown>,
   matchTelemetry: matchTelemetryMod as unknown as Record<string, unknown>,
+  cameraRig: cameraRigMod as unknown as Record<string, unknown>,
+  lodQuality: lodQualityMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;

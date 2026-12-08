@@ -144,6 +144,8 @@ export interface CowballModulesRegistry {
   i18nDict: Record<string, unknown>;
   audioAssets: Record<string, unknown>;
   matchTelemetry?: Record<string, unknown>;
+  cameraRig?: Record<string, unknown>;
+  lodQuality?: Record<string, unknown>;
   core: CoreBridgeApi | null;
   attachCore: (api: CoreBridgeApi) => void;
   actions: Record<string, (d?: Record<string, unknown>) => unknown>;
