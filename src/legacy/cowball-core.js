@@ -153,7 +153,7 @@ const DEF = {
   crossCurve: true, crossAvoidBlocks: true, crossRun: true, crossPower: true, crossHint: true,
   musicEnabled: true, musicMenu: 'pasture', musicTour: 'cup', musicMatch: 'anthem',
   cam: 0, stadium: 'classic', tod: 'auto', weather: 'auto',
-  gfx: 'ultra', res: 100, crowd: -1, parts: -1, fpsCap: 60, showFps: false,
+  gfx: 'ultra', res: 100, crowd: -1, parts: -1, fpsCap: 0, showFps: false,
   inputModeV33: 'auto', keyboardLayoutV33: 'wasd', padBindsV33: { kick:0, pass:2, cross:1, sprint:7, sw:3, pause:9 },
   vMaster: 80, vMusic: 55, vSfx: 85, vCrowd: 60, vBall: 80, vWhistle: 70, vSteps: 34, vGoal: 85, stadiumSound: true, anthemEnabled: true, cartoonSounds: false, realisticCamera: true,
   hand: 'right', btn: 100, opac: 80, vib: true, touchUI: 'auto',
@@ -374,7 +374,7 @@ const DIFF = [
   { n: 'Сложная', spd: 2.78, aim: 6,  pow: 10.2, shoot: 0.52, gk: 0.70 }
 ];
 const TIMES = [60, 90, 180];
-const PRESETS = { low: { pr: 1.0, crowd: 0, parts: 1 }, med: { pr: 1.0, crowd: 1, parts: 1 }, high: { pr: 1.15, crowd: 2, parts: 2 }, ultra: { pr: 1.35, crowd: 2, parts: 2 } };
+const PRESETS = { low: { pr: 1.0, crowd: 0, parts: 1 }, med: { pr: 1.1, crowd: 1, parts: 1 }, high: { pr: 1.35, crowd: 2, parts: 2 }, ultra: { pr: 1.75, crowd: 2, parts: 2 } };
 if (!settings._gfxDefaultsAppliedV40) {
   settings.gfx = IS_TOUCH ? 'med' : 'high'; settings.res = 100; settings.dynamicRes = true; settings.powerSave = false; settings.shaderFXAA = true;
   settings._gfxDefaultsAppliedV40 = true; save();
@@ -389,6 +389,12 @@ if (!settings._sharpResV62) {
   settings.dynamicRes = true;
   settings._adaptivePerformanceV45 = true;
   settings._sharpResV62 = true;
+  save();
+}
+if (!settings._perfUnlockV85) {
+  if (Number(settings.fpsCap) === 60) settings.fpsCap = 0;
+  settings.powerSave = false;
+  settings._perfUnlockV85 = true;
   save();
 }
 const MUSIC_LIBRARY = {
@@ -1027,27 +1033,96 @@ if (renderer.domElement) {
 renderer.shadowMap.enabled = !__cbIsSoftwareGl; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = !__cbIsSoftwareGl; let shadowTick = 0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let _dynResV76 = 1, renderScale = 1, camF = 1, _autoPerfTierV59 = 0, _autoShadowRateV59 = 0, _autoCrowdMulV59 = 1, _autoPartScaleV59 = 1;
-const _perfBudgetFallbackV84 = { dprCap: 1.3, shadowMapSize: 1024, shadowEnabled: true, shadowEveryFrames: 4, maxGrassBlades: 700, maxWeatherParticles: 480, msaaSamples: 2, useShaders: true };
+const _perfBudgetFallbackV84 = {
+  tier: 'high', dprCap: 1.35, effectivePixelRatioScale: 1,
+  shadowMapSize: 1024, shadowEnabled: true, shadowEveryFrames: 1, shadowSkipInterval: 1,
+  maxGrassBlades: 2400, grassCount: 2400, grassShaderTier: 1, skyFastMode: false,
+  maxWeatherParticles: 640, particleScale: 0.7, msaaSamples: 2, useShaders: true
+};
 function getPerfBudgetsV84() {
   const fn = window.CowballModules && window.CowballModules.lodQuality && window.CowballModules.lodQuality.computePerformanceBudgets;
   if (typeof fn === 'function') {
-    return fn({
-      gfx: gfxLevel(),
+    const raw = fn({
+      gfxTier: gfxLevel(),
       isTouch: IS_TOUCH,
       isSoftwareGl: __cbIsSoftwareGl,
       powerSave: !!settings.powerSave,
       autoPerfTier: _autoPerfTierV59,
-      dpr: window.devicePixelRatio || 1
+      resPct: Number(settings.res) || 100,
+      shaderFxOn: !!settings.shaderFXV36,
+      fxaaOn: !!settings.shaderFXAA
     });
+    if (raw) {
+      const tier = raw.tier || gfxLevel();
+      const pScale = Number.isFinite(raw.particleScale) ? raw.particleScale : 0.7;
+      return {
+        tier,
+        dprCap: raw.dprCap,
+        effectivePixelRatioScale: raw.effectivePixelRatioScale,
+        shadowEnabled: raw.shadowEnabled,
+        shadowMapSize: (!__cbIsSoftwareGl && !IS_TOUCH && tier === 'ultra') ? 2048 : raw.shadowMapSize,
+        shadowEveryFrames: Math.max(1, Number(raw.shadowSkipInterval) || 1),
+        shadowSkipInterval: raw.shadowSkipInterval,
+        msaaSamples: raw.msaaSamples,
+        fxaaFallback: raw.fxaaFallback,
+        bloomPasses: raw.bloomPasses,
+        aoEnabled: raw.aoEnabled,
+        dofEnabled: raw.dofEnabled,
+        maxGrassBlades: raw.grassCount,
+        grassCount: raw.grassCount,
+        grassShaderTier: raw.grassShaderTier,
+        skyFastMode: raw.skyFastMode,
+        useShaders: !__cbIsSoftwareGl && (raw.grassShaderTier > 0 || !raw.skyFastMode),
+        particleScale: pScale,
+        maxWeatherParticles: Math.round(900 * pScale),
+        crowdLevel: raw.crowdLevel,
+        usePmrem: raw.usePmrem,
+        mistEnabled: raw.mistEnabled,
+        dugoutAnimStride: raw.dugoutAnimStride
+      };
+    }
   }
   return _perfBudgetFallbackV84;
 }
 const computePR = () => {
   if (__cbIsSoftwareGl) return 1;
   const b = getPerfBudgetsV84();
+  const lv = gfxLevel();
+  const hwDpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+  const prCap = lv === 'ultra' ? Math.max(b.dprCap, Math.min(2.0, hwDpr)) : lv === 'high' ? Math.max(b.dprCap, Math.min(1.5, hwDpr)) : b.dprCap;
   const userMul = Math.max(100, Number(settings.res) || 100) / 100;
-  return Math.max(1.0, Math.min(b.dprCap, PRESETS[gfxLevel()].pr) * userMul);
+  return Math.max(1.0, Math.min(prCap, (PRESETS[lv] || PRESETS.high).pr) * userMul);
 };
+let _hwPrewarmedV85 = false;
+function prewarmHardwareResourcesV85() {
+  if (__cbIsSoftwareGl || typeof renderer === 'undefined' || !renderer) return;
+  try {
+    if (typeof getStadiumPMREMV60 === 'function' && typeof curEnv !== 'undefined' && curEnv) {
+      getStadiumPMREMV60(curEnv.tod || 'day', curEnv.weather || 'clear');
+    }
+    if (typeof renderer.initTexture === 'function') {
+      if (typeof cbActorMapsV68 !== 'undefined' && cbActorMapsV68) {
+        const m = cbActorMapsV68;
+        [m.kitNormal, m.kitRough, m.furNormal, m.furRough, m.hoofNormal, m.hoofRough, m.ballNormal, m.ballRough, m.ballAlbedo].forEach(t => {
+          if (t) try { renderer.initTexture(t); } catch (_) {}
+        });
+      }
+      if (typeof cbPitchWearV68 !== 'undefined' && cbPitchWearV68 && cbPitchWearV68.texture) {
+        try { renderer.initTexture(cbPitchWearV68.texture); } catch (_) {}
+      }
+    }
+    if (typeof renderer.compile === 'function') {
+      renderer.compile(scene, camera);
+      const fx = renderer.__cowballPostFXV36;
+      if (!_hwPrewarmedV85 && fx && fx.camera) {
+        [fx.scene, fx.bloomScene, fx.bloomDownScene, fx.bloomUpScene, fx.aoScene].forEach(sc => {
+          if (sc) try { renderer.compile(sc, fx.camera); } catch (_) {}
+        });
+      }
+    }
+    _hwPrewarmedV85 = true;
+  } catch (_) {}
+}
 let _appliedPixelRatioV33 = 0, _appliedWidthV33 = 0, _appliedHeightV33 = 0;
 let _opaqueMenuRendered = false;
 function applyRes() { _opaqueMenuRendered = false; renderScale = 1; const pr = computePR(); const w = Math.max(1, Math.round(window.innerWidth)), h = Math.max(1, Math.round(window.innerHeight)); if (Math.abs(pr - _appliedPixelRatioV33) > 0.01) { renderer.setPixelRatio(pr); _appliedPixelRatioV33 = pr; _appliedWidthV33 = _appliedHeightV33 = 0; } if (w !== _appliedWidthV33 || h !== _appliedHeightV33) { renderer.setSize(w, h, false); _appliedWidthV33 = w; _appliedHeightV33 = h; } }
@@ -4021,23 +4096,45 @@ function cowGeos(team, kit, hat, gk) {
       mp(RBX(.12, .11, .09, .03), fur, [.22, .04, s * .255]) // sculpted cheek bulge
     );
     if (f !== 'straw' && f !== 'helmet') {
-      const hz = s * (big ? .27 : .21);
+      const rigMod = window.CowballModules && window.CowballModules.cowRig;
+      let rig = rigMod && typeof rigMod.computeHornRig === 'function' ? rigMod.computeHornRig(s, big) : null;
+      if (!rig) {
+        const ori = (a, b) => {
+          const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 0.001;
+          return {
+            pos: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5],
+            rot: [Math.atan2(dz / len, dy / len), 0, Math.asin(-clamp(dx / len, -0.9999, 0.9999))],
+            len
+          };
+        };
+        const p0 = [-0.03, 0.18, s * 0.245];
+        const p1 = [-0.005, 0.215, s * (big ? 0.37 : 0.345)];
+        const p2 = [0.075, 0.255, s * (big ? 0.455 : 0.405)];
+        const p3 = [big ? 0.185 : 0.145, big ? 0.325 : 0.295, s * (big ? 0.43 : 0.375)];
+        const s0 = ori(p0, p1), s1 = ori(p1, p2), s2 = ori(p2, p3);
+        const rBase = big ? 0.088 : 0.074, rMid = big ? 0.068 : 0.054, rTip = big ? 0.052 : 0.041;
+        rig = {
+          collar: { ...s0, rBot: rBase, rTop: rMid * 1.08 },
+          shaft: { ...s1, rBot: rMid * 1.04, rTop: rTip },
+          tip: { ...s2, rBot: rTip * 0.98, rTop: 0 }
+        };
+      }
       head.push(
-        mp(CY(.092, .106, .07, 8), dark, [-.02, .27, hz]),
-        mp(CY(big ? .072 : .048, big ? .094 : .066, big ? .34 : .20, 8), big ? 0xf5e9c8 : CC, [-.02, big ? .42 : .36, hz * 1.16], [-s * (big ? .58 : .42), 0, .08]),
-        mp(CN(big ? .072 : .048, big ? .32 : .20, 8), dark, [.03, big ? .64 : .49, hz * 1.38], [-s * (big ? .88 : .62), 0, .24])
+        mp(CY(rig.collar.rTop, rig.collar.rBot, rig.collar.len, 8), dark, rig.collar.pos, rig.collar.rot),
+        mp(CY(rig.shaft.rTop, rig.shaft.rBot, rig.shaft.len, 8), big ? 0xf5e9c8 : CC, rig.shaft.pos, rig.shaft.rot),
+        mp(CN(rig.tip.rBot, rig.tip.len, 8), dark, rig.tip.pos, rig.tip.rot)
       );
     }
   });
   if (f === 'shades') head.push(mp(RBX(.06, .16, .60), 0x111111, [.29, .12, 0]), mp(RBX(.05, .14, .23), 0x4aa8ff, [.30, .12, .16]), mp(RBX(.05, .14, .23), 0x4aa8ff, [.30, .12, -.16]));
   if (f === 'ring') head.push(mp(TR(.09, .02, 6, 12), 0xf2c200, [.55, -.2, 0], [0, 1.57, 0]));
-  if (f === 'rhino') head.push(mp(CN(.12, .5, 7), 0xefe3c8, [.5, .3, 0], [0, 0, -.9]));
+  if (f === 'rhino') head.push(mp(CN(.11, .42, 7), 0xefe3c8, [.44, .15, 0], [0, 0, -.78]));
   if (f === 'crown') { head.push(mp(RBX(.5, .09, .5), 0xf2c200, [0, .35, 0])); [-.18, 0, .18].forEach(x => head.push(mp(CN(.07, .24, 4), 0xf2c200, [x, .5, 0]))); }
   if (f === 'straw') head.push(mp(CY(.4, .4, .04, 12), 0xe6c870, [0, .34, 0]), mp(CY(.2, .24, .22, 10), 0xe6c870, [0, .46, 0]), mp(CY(.25, .25, .05, 10), team.c1, [0, .38, 0]));
   if (f === 'grass') [[0, .4, 0], [.12, .38, .08], [-.1, .38, -.08], [.05, .37, -.14]].forEach(g => head.push(mp(CN(.05, .32, 4), 0x4cc23a, g, [g[2], 0, -g[0]])));
   if (f === 'bow') head.push(mp(CN(.12, .22, 4), 0xff4d8d, [-.05, .36, .3], [0, 0, 1.57]), mp(CN(.12, .22, 4), 0xff4d8d, [-.05, .36, .1], [0, 0, -1.57]), mp(SP(.07, 6, 5), 0xff2d6d, [-.05, .36, .2]));
   if (f === 'phone') head.push(mp(RBX(.11, .09, .055), 0x111111, [-.08, .14, .43]), mp(RBX(.035, .035, .20), 0x111111, [0, .05, .46], [0, .5, 0]));
-  if (f === 'ladybug') [-1, 1].forEach(s => head.push(mp(RBX(.04, .38, .04), 0x111111, [.05, .44, s * .12], [-s * .35, 0, .2]), mp(SP(.055, 6, 5), 0x111111, [.11, .62, s * .19])));
+  if (f === 'ladybug') [-1, 1].forEach(s => head.push(mp(RBX(.04, .34, .04), 0x111111, [.04, .38, s * .15], [s * .32, 0, -.2]), mp(SP(.055, 6, 5), 0x111111, [.10, .54, s * .25])));
   if (hat === 1) head.push(mp(RBX(.66, .14, .62), team.c1, [0, .36, 0]), mp(RBX(.3, .04, .5), team.c1, [.42, .3, 0]));
   if (hat === 2) { head.push(mp(CN(.3, .3, 5), 0xf2c200, [0, .5, 0])); [0, 1, 2, 3, 4].forEach(i => head.push(mp(SP(.05, 5, 4), 0xff4d6d, [Math.cos(i * 1.256) * .27, .38, Math.sin(i * 1.256) * .27]))); }
   if (hat === 3) head.push(mp(CY(.2, .2, .38, 10), 0x111111, [0, .55, 0]), mp(CY(.34, .34, .04, 12), 0x111111, [0, .37, 0]), mp(CY(.205, .205, .06, 10), 0xff4d6d, [0, .42, 0]));
@@ -4189,7 +4286,7 @@ function makeCow(team, role, hatIdx) {
     faceEyes.push({ iris, lid, side: s, baseZ: s * 0.296 });
 
     const earMesh = new THREE.Mesh(_getCowEarGeoV83(s > 0 ? dark : fur, s), matCow);
-    earMesh.position.set(-0.08, 0.14, s * 0.28);
+    earMesh.position.set(-0.08, 0.08, s * 0.28);
     head.add(earMesh);
     faceEars.push({ pivot: earMesh, side: s });
   });
@@ -4649,7 +4746,7 @@ function applyGfxQuality() {
   if (cbSkyUniformsV64 && cbSkyUniformsV64.uFastMode) {
     cbSkyUniformsV64.uFastMode.value = (!b.useShaders || IS_TOUCH || lv === 'low' || lv === 'med' || _autoPerfTierV59 >= 1) ? 1.0 : 0.0;
   }
-  const sz = effectiveShadow === 'off' ? 512 : Math.min(b.shadowMapSize || 1024, effectiveShadow === 'low' ? 768 : effectiveShadow === 'medium' ? 1024 : 1536); let changed = false;
+  const sz = effectiveShadow === 'off' ? 512 : Math.min(b.shadowMapSize || 1024, effectiveShadow === 'low' ? 768 : effectiveShadow === 'medium' ? 1024 : 2048); let changed = false;
   const wasEnabled = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = !__cbIsSoftwareGl && effectiveShadow !== 'off'; dirL.castShadow = renderer.shadowMap.enabled;
   shadowMat.opacity = renderer.shadowMap.enabled ? 0.25 : 0.48;
@@ -4978,6 +5075,7 @@ const mk = (id, team) => ({ id, team, cow: null, stamina: 1, charge: 0, kPrev: f
   $('nB').textContent = cfg.tB.nation ? `${cfg.tB.flag} ${cfg.tB.code}` : cfg.tB.code;
   resetPositions();
   if (typeof v21ApplyAvatar === 'function') v21ApplyAvatar(true);
+  prewarmHardwareResourcesV85();
 }
 const FORMS11 = { '4-3-3': [['df', 4, .16], ['mf', 3, .38], ['fw', 3, .64]], '4-4-2': [['df', 4, .16], ['mf', 4, .38], ['fw', 2, .65]], '3-5-2': [['df', 3, .16], ['mf', 5, .38], ['fw', 2, .65]],
   '4-2-3-1': [['df', 4, .16], ['mf', 2, .30], ['mf', 3, .46], ['fw', 1, .66]], '5-3-2': [['df', 5, .15], ['mf', 3, .38], ['fw', 2, .65]], '4-5-1': [['df', 4, .16], ['mf', 5, .40], ['fw', 1, .66]] };
@@ -5131,7 +5229,7 @@ function showTactics(cfg) {
   const forms = () => c.size === 11 ? FORMS11 : c.size === 5 ? FORMS5 : null;
   const initForm = () => { const f = forms(); const requested = c.utManaged && f && f[c.form] ? c.form : settings.formation; c.form = f && f[requested] ? requested : (f ? Object.keys(f)[0] : ''); };
   initForm(); c.style = settings.style || 'bal'; c.kitA = c.kitA | 0;
-  const ov = document.createElement('div'); ov.id = 'tacOv'; document.body.appendChild(ov);
+  const ov = document.createElement('div'); ov.id = 'tacOv'; ov.className = 'ko-enter'; document.body.appendChild(ov);
   const kitHtml = (t, cls) => `<div class="kit ${cls || ''} k${t.pat | 0}" style="--tc:${hex(t.c1)};--tc2:${hex(t.c2)}"><i></i></div>`;
   const panel = (t, role, kv) => { const r = koRat(t), kt = kitVariant(t, kv); return `<div class="kot"><small class="kor">${role}</small>${kitHtml(kt, 'big')}<h3>${t.nation ? t.flag + ' ' : ''}${t.name}</h3><div class="stars">${koStars(t)}</div><div class="rat"><div><small>ATT</small><b>${r.att}</b></div><div><small>MID</small><b>${r.mid}</b></div><div><small>DEF</small><b>${r.def}</b></div></div></div>`; };
   const pitch = k => { const pts = makeForm(forms()[k], c.size === 11 ? .025 : .03); return `<svg viewBox="0 0 100 64"><rect width="100" height="64" fill="#2e8f3f"/><rect x="2" y="2" width="96" height="60" fill="none" stroke="#fff" stroke-opacity=".5"/><line x1="50" y1="2" x2="50" y2="62" stroke="#fff" stroke-opacity=".4"/>${pts.map((p, i) => `<circle cx="${(5 + p[1] * 126).toFixed(1)}" cy="${(32 + p[2] * 29).toFixed(1)}" r="3.4" fill="${i ? hex(c.tA.c1) : '#ffd43b'}" stroke="#000" stroke-opacity=".5" stroke-width=".8"/>`).join('')}</svg>`; };
@@ -5160,6 +5258,12 @@ function showTactics(cfg) {
     if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29();
   };
   const setOpt = (k, i) => { const it = koItem(k); if (!it) return; settings[k] = it.opts[i][0]; save(); onSettingChanged(k); if (k === 'size') { c.size = Number(settings.size); initForm(); } };
+  const dismissTac = () => {
+    ov.classList.remove('ko-enter');
+    ov.classList.add('ko-exit');
+    ov.style.pointerEvents = 'none';
+    setTimeout(() => { if (ov.parentNode) ov.remove(); }, 165);
+  };
   ov.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.tab !== undefined) { tab = +d.tab; an = true; }
@@ -5168,9 +5272,9 @@ function showTactics(cfg) {
     else if (d.opt) setOpt(d.opt, +d.i);
     else if (d.cyc) { const it = koItem(d.cyc); if (it) setOpt(d.cyc, (it.opts.findIndex(o => o[0] === settings[d.cyc]) + 1) % it.opts.length); }
     else if (d.swap) { const t = c.tA; c.tA = c.tB; c.tB = t; settings.myTeam = c.tA.id; save(); }
-    else if (d.teams) { ov.remove(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); openTeams(c.versus ? 'versus' : 'quick'); return; }
-    else if (d.back) { ov.remove(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); if (c.comp) enterHub(); else goHome(); return; }
-    else if (d.go) { settings.formation = c.form; settings.style = c.style; save(); ov.remove(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); startMatchNow(c); return; }
+    else if (d.teams) { dismissTac(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); openTeams(c.versus ? 'versus' : 'quick'); return; }
+    else if (d.back) { dismissTac(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); if (c.comp) enterHub(); else goHome(); return; }
+    else if (d.go) { settings.formation = c.form; settings.style = c.style; save(); dismissTac(); if (typeof renderTacticPresetWidgetV29 === 'function') renderTacticPresetWidgetV29(); startMatchNow(c); return; }
     render();
   };
   render();
@@ -7574,6 +7678,7 @@ function startMatchNow(cfg) {
   applyEnv((cfg && cfg.todOverride) || settings.tod, (cfg && cfg.weatherOverride) || settings.weather); introEv = {};
   if (cbPitchWearV68) cbPitchWearV68.resetMatch(curEnv.weather === 'snow' || settings.stadium === 'winter');
   resetFrameClockV73();
+  if (typeof showMatchLoadingScreenV86 === 'function') showMatchLoadingScreenV86(cfg);
   if (cfg && (cfg.skipIntro || cfg.customMode === 'foottennis' || cfg.customMode === 'gkSurvival' || cfg.challengeId)) { startKickoff(); } else { beginReady(true); }
 }
 const INTRO = { P1: 270, P2: 640, P3: 730, TOT: 880 };   // выход из тоннеля, стартовые составы, капитаны и рукопожатие, отсчёт 3-2-1
@@ -7866,6 +7971,9 @@ function stepGame(dt) {
   if (netMod?.isGuestRun?.()) { netMod.guestStep(dt); return; }
   if (state === 'ready' || state === 'play') stepDynamicWeatherV70(dt);
   if (state === 'ready') {
+    if (window.__cbMatchLoadHoldUntilV86 && performance.now() < window.__cbMatchLoadHoldUntilV86) {
+      return;
+    }
     readyT -= dt;
     if (introFull) stepIntro(dt);
     else {   // быстрый перезапуск после гола: позиции уже расставлены, только отсчёт
@@ -8118,7 +8226,9 @@ function syncScene(dt) {
   const lodThresh = 480 - _autoLodTierV62 * 95;
   const gLvlSync = gfxLevel();
   const lodModSync = window.CowballModules && window.CowballModules.lodQuality;
+  const cowRigModSync = window.CowballModules && window.CowballModules.cowRig;
   const physR = window.CowballPhysicsV47;
+  const _cowDynInV85 = syncScene._cowDynInV85 || (syncScene._cowDynInV85 = { spd: 0, jump: 0, kickAnim: 0, kickKind: 'kick', diveT: 0, ragActive: false, isGk: false, cheer: false, clock: 0, phase: 0, seedOffset: 0 });
   for (let idx = 0; idx < cows.length; idx++) {
     const c = cows[idx], spd = Math.hypot(c.vx, c.vy);
     const camCowDistSq = (c.rx !== undefined) ? ((c.rx - camera.position.x) ** 2 + (c.rz - camera.position.z) ** 2) : 0;
@@ -8180,9 +8290,26 @@ function syncScene(dt) {
         }
       }
       const bob = Math.abs(Math.sin(c.phase * 2)) * 0.022 * Math.min(1, spd / 1.8) + (spd < 0.3 ? Math.sin(clock * 0.06 + idx) * 0.008 : 0);
-      c.body.position.y = -1 + bob + c.lift;
+      let cowDyn = null;
+      if (cowRigModSync && typeof cowRigModSync.computeCowMotionDynamics === 'function') {
+        _cowDynInV85.spd = spd;
+        _cowDynInV85.jump = jump + (c.hopY || 0);
+        _cowDynInV85.kickAnim = c.kickAnim || 0;
+        _cowDynInV85.kickKind = c.kickKind || 'kick';
+        _cowDynInV85.diveT = c.diveT || 0;
+        _cowDynInV85.ragActive = !!(ragPose && ragPose.active);
+        _cowDynInV85.isGk = c.role === 'gk';
+        _cowDynInV85.cheer = !!(cheer && c.team === lastScorer);
+        _cowDynInV85.clock = clock;
+        _cowDynInV85.phase = c.phase;
+        _cowDynInV85.seedOffset = idx * 0.9;
+        cowDyn = cowRigModSync.computeCowMotionDynamics(_cowDynInV85);
+      }
+      c.body.position.y = -1 + bob + c.lift + (cowDyn ? cowDyn.strideLift * 0.45 : 0);
       c.fl.rotation.z = flip - (ragPose && ragPose.active ? ragPose.pitch : 0);
       c.fl.rotation.x = roll + ((c.diveT > 0 || c.getUp > 0) ? 0 : (c.lean || 0)) + (ragPose && ragPose.active ? ragPose.roll : 0);
+      if (cowDyn) c.fl.scale.set(cowDyn.scaleX, cowDyn.scaleY, cowDyn.scaleZ);
+      else c.fl.scale.set(1, 1, 1);
       if (ragPose && ragPose.active) {
         for (let li = 0; li < c.legs.length; li++) {
           c.legs[li].rotation.x = (li & 1 ? -1 : 1) * ragPose.legSplay;
@@ -8192,10 +8319,12 @@ function syncScene(dt) {
       } else {
         for (let li = 0; li < c.legs.length; li++) c.legs[li].rotation.x = 0;
       }
-      const wantHeadYaw = (state === 'play' || state === 'rule') ? clamp(wrapAngleFast(-Math.atan2(ball.y - c.y, ball.x - c.x) - c.ang) * 0.5, -0.52, 0.52) : 0;
+      const wantHeadYaw = (state === 'play' || state === 'rule') ? clamp(wrapAngleFast(-Math.atan2(ball.y - c.y, ball.x - c.x) - c.ang) * 0.5, -0.52, 0.52)
+        : (state === 'menu' ? Math.sin(clock * 0.032 + idx * 1.7) * 0.22 : 0);
       c.headYaw = (c.headYaw || 0) + (wantHeadYaw - (c.headYaw || 0)) * yawAlpha;
       c.head.rotation.y = c.headYaw;
       c.head.rotation.z = (headDown || (Math.sin(c.phase) * 0.05 + c.hd)) + (ragPose && ragPose.active ? ragPose.headFlop : 0);
+      c.head.position.x = 1.12 + (cowDyn ? cowDyn.neckReachX : 0);
       const swPh = clock * (0.14 + 0.16 * Math.min(1, spd / 2.6)) + (c.tailPhase || idx);
       const runFrac = Math.min(1, spd / 2.6), excited = cheer ? 1 : 0;
       if (c.face && cowLod <= 1) {
@@ -8253,7 +8382,7 @@ function syncScene(dt) {
       const tx = wx(c.x), tz = wz(c.y);
       if (c.rx === undefined || Math.hypot(tx - c.rx, tz - c.rz) > 1.5) { c.rx = tx; c.rz = tz; } else { c.rx += (tx - c.rx) * posAlpha; c.rz += (tz - c.rz) * posAlpha; }
       const diveGroundClearance = Math.abs(Math.sin(roll)) * 0.24;
-      const cowVertical = 0.036 + Math.max(0, jump + (c.hopY || 0)) + ((c.diveT > 0 || c.getUp > 0) ? 0.045 : 0) + diveGroundClearance + (ragPose && ragPose.active ? ragPose.heightOffset : 0);
+      const cowVertical = 0.036 + Math.max(0, jump + (c.hopY || 0)) + (cowDyn ? cowDyn.gkReadyBounce : 0) + ((c.diveT > 0 || c.getUp > 0) ? 0.045 : 0) + diveGroundClearance + (ragPose && ragPose.active ? ragPose.heightOffset : 0);
       const hLift = Math.max(0, jump + (c.hopY || 0) + (ragPose && ragPose.active ? ragPose.heightOffset : 0));
       if (c.torsoMesh) {
         if (cowLod <= 1) {
@@ -9587,7 +9716,7 @@ const SET_TABS = [
     { k: 'shaderSaturation', label: 'Насыщенность цветов', type: 'slider', min: 0, max: 150, fmt: v => v + '%' }
   ] },
   { id: 'performance', name: 'Производительность', items: [
-    { k: 'fpsCap', label: 'Лимит кадров', opts: [[30,'30 FPS'],[45,'45 FPS'],[60,'60 FPS'],[90,'90 FPS'],[120,'120 FPS'],[0,'Без лимита']] },
+    { k: 'fpsCap', label: 'Лимит кадров', opts: [[0,'Макс. (VSync)'],[60,'60 FPS'],[90,'90 FPS'],[120,'120 FPS'],[45,'45 FPS'],[30,'30 FPS']] },
     { k: 'dynamicRes', label: 'Умный LOD и баланс FPS', opts: onoff }, { k: 'powerSave', label: 'Экономия батареи', opts: onoff },
     { k: 'viewDist', label: 'Дальность видимости', type: 'slider', min: 70, max: 160, fmt: v => v + '%' },
     { k: 'weatherIntensity', label: 'Интенсивность погоды', type: 'slider', min: 0, max: 150, fmt: v => v + '%' }] },
@@ -9939,12 +10068,30 @@ let ruleFouls = new WeakMap();
 let offsidePhase = null, ruleModalState = null, nextFoulClock = 0, ruleIgnoreOffsideUntil = 0;
 function cbEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function cbLocalDate(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+let _modalCloseTimerV85 = 0;
 function cbOpenModal(kind,title,body,closeAllowed=true){
+  const prevKind = featureModalState && featureModalState.kind;
   featureModalState={kind}; let host=$('cbFeatureModal'); if(!host){host=document.createElement('div');host.id='cbFeatureModal';document.body.appendChild(host);}
-  host.classList.remove('hide'); host.innerHTML=`<div class="cbFeaturePanel" role="dialog" aria-modal="true"><div class="cbFeatureHead"><h2>${title}</h2><button class="cbFeatureClose" data-a="featureClose" aria-label="Закрыть" ${closeAllowed?'':'style="display:none"'}>×</button></div><div id="cbFeatureContent">${body}</div></div>`;
+  if(_modalCloseTimerV85){clearTimeout(_modalCloseTimerV85);_modalCloseTimerV85=0;}
+  const wasSame = prevKind===kind && !host.classList.contains('hide') && !host.classList.contains('cbModalExit');
+  host.dataset.inplace = wasSame ? '1' : '0';
+  host.classList.remove('hide','cbModalExit');
+  host.innerHTML=`<div class="cbFeaturePanel" role="dialog" aria-modal="true"><div class="cbFeatureHead"><h2>${title}</h2><button class="cbFeatureClose" data-a="featureClose" aria-label="Закрыть" ${closeAllowed?'':'style="display:none"'}>×</button></div><div id="cbFeatureContent">${body}</div></div>`;
   const first=host.querySelector('button:not([disabled])'); if(first) first.focus({preventScroll:true});
 }
-function cbCloseModal(){const k=featureModalState&&featureModalState.kind;featureModalState=null;const host=$('cbFeatureModal');if(host){host.classList.add('hide');host.innerHTML='';}if(k==='photo')photoModeState.active=false;}
+function cbCloseModal(){
+  const k=featureModalState&&featureModalState.kind;featureModalState=null;
+  const host=$('cbFeatureModal');
+  if(host && !host.classList.contains('hide')){
+    host.classList.add('cbModalExit');
+    if(_modalCloseTimerV85)clearTimeout(_modalCloseTimerV85);
+    _modalCloseTimerV85=setTimeout(()=>{
+      _modalCloseTimerV85=0;
+      if(!featureModalState && host){host.classList.add('hide');host.classList.remove('cbModalExit');host.innerHTML='';}
+    },170);
+  }
+  if(k==='photo')photoModeState.active=false;
+}
 function resetRuleStats(){Object.keys(ruleStats).forEach(k=>{if(Array.isArray(ruleStats[k]))ruleStats[k].fill(0);});ruleFouls=new WeakMap();offsidePhase=null;ruleModalState=null;nextFoulClock=0;ruleIgnoreOffsideUntil=0;matchSubsUsed=0;subSelectOut=null;genericBench=[];}
 function cbRuleLabel(type){return ({offside:'Офсайд',foul:'Фол · штрафной',penalty:'Пенальти',corner:'Угловой',throwin:'Вбрасывание',goalkick:'Удар от ворот'})[type]||'Стандарт';}
 function cbShowRestart(type,team,x,y,reason,offender=null){
@@ -10419,24 +10566,35 @@ function attachModulesV72() {
     toMenu: () => goHome(),
   });
 }
+let _fpsNextAtV85 = 0;
 function loop(now) {
-  if (document.hidden) { _fixedLoopV72?.reset(); last = now; lastRender = now; prevNow = now; requestAnimationFrame(loop); return; }
+  if (document.hidden) { _fixedLoopV72?.reset(); _fpsNextAtV85 = 0; last = now; lastRender = now; prevNow = now; requestAnimationFrame(loop); return; }
   const fmElLoop = _uiElV57('cbFeatureModal'), fmOpen = fmElLoop && !fmElLoop.classList.contains('hide');
   const opaqueMenuV57 = state === 'menu' && !['home', 'ward'].includes(screen) && !_uiElV57('tacOv') && !fmOpen;
   if (opaqueMenuV57 && _opaqueMenuRendered) {
-    _fixedLoopV72?.reset(); last = now; prevNow = now;
+    _fixedLoopV72?.reset(); _fpsNextAtV85 = 0; last = now; prevNow = now;
     setTimeout(() => requestAnimationFrame(loop), 120);
     return;
   }
-  const baseCap = opaqueMenuV57 ? 15 : ((state === 'menu' && !(settings.fpsCap && settings.fpsCap < 30)) ? 30 : settings.fpsCap);
+  const userCap = Number(settings.fpsCap) || 0;
+  const baseCap = opaqueMenuV57 ? 15 : userCap;
   const cap = __cbIsSoftwareGl ? Math.min(baseCap || 30, 30) : baseCap;
-  if (cap && now - lastRender < 1000 / cap - 2) { requestAnimationFrame(loop); return; }
+  if (cap > 0) {
+    const interval = 1000 / cap;
+    if (_fpsNextAtV85 > 0 && now + 3.2 < _fpsNextAtV85) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    _fpsNextAtV85 = _fpsNextAtV85 > 0 ? Math.max(now + interval - 1.5, _fpsNextAtV85 + interval) : (now + interval);
+    if (_fpsNextAtV85 - now > interval * 2) _fpsNextAtV85 = now + interval;
+  } else {
+    _fpsNextAtV85 = 0;
+  }
   const wallDeltaMs = now - lastRender;
   lastRender = now;
   const elapsedSec = Math.max(0, (now - last) / 1000);
-  const simElapsedSec = Math.min(elapsedSec, 0.036);
   const rawDt = (now - last) / 16.667;
-  const dt = Math.min(1.25, Math.max(0.05, rawDt)); last = now;
+  const dt = Math.min(1.8, Math.max(0.15, rawDt)); last = now;
   if (wallDeltaMs > 0 && wallDeltaMs < 1000 && window.CowballV2Hook && window.CowballV2Hook.onFrame) {
     window.CowballV2Hook.onFrame(wallDeltaMs);
   }
@@ -10447,7 +10605,8 @@ function loop(now) {
     _fixedLoopV72?.reset();
     if (!worldFrozen && !activeSim) clock += dt;
     updateHUD(); syncScene(worldFrozen ? 0 : dt);
-  } else if (_fixedLoopV72) {
+  } else if (__cbIsSoftwareGl && _fixedLoopV72) {
+    const simElapsedSec = Math.min(elapsedSec, 0.036);
     _fixedLoopV72.advance(simElapsedSec > 0 ? simElapsedSec : 1 / 60, stepSec => {
       const fDt = stepSec * 60;
       if (state === 'pens') stepPens(fDt);
@@ -10456,17 +10615,22 @@ function loop(now) {
     });
     updateHUD(); syncScene(dt);
   } else {
-    if (state === 'pens') stepPens(dt);
-    else if (state === 'rule' && restartStateV17) stepRestart(dt);
-    else if (state === 'ready' || state === 'play' || state === 'goal' || state === 'replay' || state === 'outro') stepGame(dt);
+    const subSteps = dt > 1.22 ? 2 : 1;
+    const subDt = dt / subSteps;
+    for (let si = 0; si < subSteps; si++) {
+      if (state === 'pens') stepPens(subDt);
+      else if (state === 'rule' && restartStateV17) stepRestart(subDt);
+      else if (state === 'ready' || state === 'play' || state === 'goal' || state === 'replay' || state === 'outro') stepGame(subDt);
+    }
     updateHUD(); syncScene(dt);
   }
   if (!opaqueMenuV57 && !worldFrozen) {
     const bLoop = getPerfBudgetsV84();
     const fpsNow = Number.isFinite(fpsAvg) ? fpsAvg : 60;
-    const autoEv = (fpsNow < 32 ? 8 : fpsNow < 45 ? 6 : bLoop.shadowEveryFrames) + _autoShadowRateV59;
-    const baseEv = Number(settings.shadowRate) > 0 ? Number(settings.shadowRate) : autoEv;
-    const ev = state === 'menu' ? baseEv * 4 : baseEv;
+    const baseEv = Number(settings.shadowRate) > 0
+      ? Number(settings.shadowRate)
+      : ((fpsNow < 28 ? 6 : fpsNow < 42 ? 4 : Math.max(1, Number(bLoop.shadowEveryFrames) || 1)) + _autoShadowRateV59);
+    const ev = Math.max(1, Math.round(state === 'menu' ? baseEv * 2 : baseEv));
     shadowTick = (shadowTick + 1) % ev; if (shadowTick === 0 && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
   }
   renderer.render(scene, camera);
@@ -10508,23 +10672,311 @@ document.addEventListener('click', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches && settings.uiAnim === 'full') { settings.uiAnim = 'reduced'; }
 
-// v28: экран загрузки с реальным прогрессом — шаги init() идут по очереди, между ними браузер перерисовывает экран
+// v28 / v86: премиальные загрузочные экраны + анимация входа в стиле FC Mobile
 const INIT_LBL_V28 = {
-  ru: ['Подготовка движка', 'Строим стадион', 'Выводим команды на поле', 'Готовим меню'],
-  en: ['Preparing engine', 'Building the stadium', 'Bringing teams out', 'Preparing the menu'],
-  fr: ['Préparation du moteur', 'Construction du stade', 'Entrée des équipes', 'Préparation du menu'],
-  es: ['Preparando el motor', 'Construyendo el estadio', 'Saliendo al campo', 'Preparando el menú'],
-  tr: ['Motor hazırlanıyor', 'Stadyum kuruluyor', 'Takımlar sahaya çıkıyor', 'Menü hazırlanıyor'],
-  az: ['Mühərrik hazırlanır', 'Stadion qurulur', 'Komandalar meydana çıxır', 'Menyu hazırlanır']
+  ru: ['Инициализация 3D-движка', 'Построение газона и трибун', 'Вывод команд и освещения', 'Подготовка Matchday Hub'],
+  en: ['Initializing 3D engine', 'Building pitch and stands', 'Lighting stadium & squads', 'Preparing Matchday Hub'],
+  fr: ['Initialisation du moteur 3D', 'Construction du stade', 'Éclairage et équipes', 'Préparation du Matchday Hub'],
+  es: ['Iniciando motor 3D', 'Construyendo estadio y césped', 'Iluminación y plantillas', 'Preparando Matchday Hub'],
+  tr: ['3D motoru başlatılıyor', 'Stadyum ve çim hazırlanıyor', 'Işıklar ve kadrolar kuruluyor', 'Matchday Hub hazırlanıyor'],
+  az: ['3D mühərriki işə salınır', 'Stadion və qazon qurulur', 'İşıqlandırma və heyətlər', 'Matchday Hub hazırlanır']
 };
+const INIT_TIPS_V86 = [
+  'Удерживайте УДАР для мощного выстрела или нажмите дважды для низового мяча.',
+  'Q + E запускает комбинацию «стенка 1-2» — пасующий сразу открывается вперёд.',
+  'Комбинация Z + УДАР закручивает мяч в дальнюю девятку.',
+  'Нажмите C в матче, чтобы переключить телекамеру, Pro-вид или динамический обзор.'
+];
+const COWBALL_CREST_SVG_V86 = `<svg class="cb86-crest-svg" viewBox="0 0 120 132" aria-hidden="true">
+  <defs>
+    <linearGradient id="cb86ShieldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172742"/>
+      <stop offset="55%" stop-color="#0d1729"/>
+      <stop offset="100%" stop-color="#080e1a"/>
+    </linearGradient>
+    <linearGradient id="cb86LimeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d4ff66"/>
+      <stop offset="55%" stop-color="#b8ff3d"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 22 C10 10, 10 2, 20 6 C26 10, 32 16, 40 20 L80 20 C88 16, 94 10, 100 6 C110 2, 110 10, 98 22 L104 34 L100 78 C98 99, 80 116, 60 126 C40 116, 22 99, 20 78 L16 34 Z" fill="url(#cb86ShieldGrad)" stroke="url(#cb86LimeGrad)" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M28 36 L92 36 L89 75 C87 92, 74 106, 60 114 C46 106, 33 92, 31 75 Z" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+  <polygon points="60,44 73,53 68,68 52,68 47,53" fill="url(#cb86LimeGrad)" opacity="0.96"/>
+  <path d="M60 44 L60 36 M73 53 L83 49 M68 68 L75 78 M52 68 L45 78 M47 53 L37 49" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+  <circle cx="60" cy="58" r="22" fill="none" stroke="#b8ff3d" stroke-width="1.6" stroke-opacity="0.45"/>
+  <text x="60" y="99" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="900" font-size="18" letter-spacing="2">27</text>
+</svg>`;
+const PITCH_BG_SVG_V86 = `<svg class="cb86-pitch-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g fill="none" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.09">
+    <rect x="60" y="45" width="680" height="360"/>
+    <line x1="400" y1="45" x2="400" y2="405"/>
+    <circle cx="400" cy="225" r="76"/>
+    <circle cx="400" cy="225" r="4" fill="#b8ff3d" fill-opacity="0.35" stroke="none"/>
+    <rect x="60" y="130" width="96" height="190"/>
+    <rect x="644" y="130" width="96" height="190"/>
+    <path d="M156 175 A56 56 0 0 1 156 275"/>
+    <path d="M644 175 A56 56 0 0 0 644 275"/>
+  </g>
+</svg>`;
+
+function getLoadingModV86() {
+  return window.CowballModules && window.CowballModules.loadingScreens;
+}
+
 function initStepV28(pct, idx) {
   const sp = document.getElementById('splash');
   if (sp) {
-    const L = INIT_LBL_V28[settings.lang] || INIT_LBL_V28.ru;
-    sp.innerHTML = '<div class="spw"><div class="spt">COW<em>BALL</em></div><div class="spbar"><i style="width:' + pct + '%"></i></div><small>' + L[idx] + ' · ' + pct + '%</small></div>';
+    const lsMod = getLoadingModV86();
+    const info = (lsMod && typeof lsMod.getBootStageInfo === 'function')
+      ? lsMod.getBootStageInfo(settings.lang, pct, idx)
+      : {
+          pct: Math.max(0, Math.min(100, Math.round(pct))),
+          stageText: (INIT_LBL_V28[settings.lang] || INIT_LBL_V28.ru)[idx] || 'Загрузка…',
+          tip: INIT_TIPS_V86[idx % INIT_TIPS_V86.length]
+        };
+    const copy = (lsMod && typeof lsMod.getLoadingCopy === 'function')
+      ? lsMod.getLoadingCopy(settings.lang)
+      : { editionLabel: 'MATCHDAY EDITION' };
+
+    if (sp.dataset.v86Mounted !== '1') {
+      sp.dataset.v86Mounted = '1';
+      sp.innerHTML =
+        `<div class="cb86-splash-bg">${PITCH_BG_SVG_V86}<div class="cb86-ray cb86-ray-l"></div><div class="cb86-ray cb86-ray-r"></div><div class="cb86-slash-stripe"></div></div>` +
+        `<div class="cb86-splash-card">` +
+          `<div class="cb86-crest-wrap">${COWBALL_CREST_SVG_V86}</div>` +
+          `<div class="cb86-word-block">` +
+            `<div class="cb86-edition-kicker">${copy.editionLabel}</div>` +
+            `<div class="spt"><span class="cb86-brand-lock">COW<em>BALL</em></span><span class="cb86-s27">27</span></div>` +
+          `</div>` +
+          `<div class="cb86-progress-wrap">` +
+            `<div class="cb86-progress-head"><span class="cb86-stage" id="cbSplashStageV86"></span><span class="cb86-pct" id="cbSplashPctV86">0%</span></div>` +
+            `<div class="spbar"><i id="cbSplashFillV86"></i></div>` +
+          `</div>` +
+          `<div class="cb86-tip" id="cbSplashTipV86"></div>` +
+        `</div>`;
+    }
+    const stEl = document.getElementById('cbSplashStageV86');
+    const pcEl = document.getElementById('cbSplashPctV86');
+    const flEl = document.getElementById('cbSplashFillV86');
+    const tpEl = document.getElementById('cbSplashTipV86');
+    if (stEl) stEl.textContent = info.stageText;
+    if (pcEl) pcEl.textContent = info.pct + '%';
+    if (flEl) flEl.style.transform = `scaleX(${(info.pct / 100).toFixed(3)})`;
+    if (tpEl) tpEl.textContent = info.tip;
   }
   return new Promise(res => { let done = false; const f = () => { if (!done) { done = true; res(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 80); });
 }
+
+function finishSplashV86(animate) {
+  const sp = $('splash');
+  if (!sp || !sp.parentNode) return;
+  if (!animate) { sp.parentNode.removeChild(sp); return; }
+  sp.classList.add('cb86-splash-fade');
+  setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 260);
+}
+
+function playLaunchIntroV86(onComplete) {
+  const lsMod = getLoadingModV86();
+  const prefersReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const plan = (lsMod && typeof lsMod.computeLaunchIntroPlan === 'function')
+    ? lsMod.computeLaunchIntroPlan({ autostart: false, prefersReducedMotion: prefersReduced, uiAnim: settings.uiAnim })
+    : { play: !(prefersReduced || settings.uiAnim === 'off' || settings.uiAnim === 'reduced'), durationMs: 2550, wipeStartMs: 2050, skipUnlockMs: 250 };
+
+  if (!plan.play) {
+    finishSplashV86(false);
+    if (typeof onComplete === 'function') onComplete();
+    return;
+  }
+
+  const copy = (lsMod && typeof lsMod.getLoadingCopy === 'function')
+    ? lsMod.getLoadingCopy(settings.lang)
+    : { skipLabel: 'Пропустить', editionLabel: 'MATCHDAY EDITION', introTagline: 'СТАДИОН ЗАРЯЖЕН · КИКОФФ 27' };
+
+  const old = document.getElementById('cbLaunchIntroV86');
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+
+  const ov = document.createElement('div');
+  ov.id = 'cbLaunchIntroV86';
+  ov.setAttribute('role', 'region');
+  ov.setAttribute('aria-label', 'Cowball 27 Entry Animation');
+  ov.innerHTML =
+    `<div class="cb86-intro-stage">` +
+      `${PITCH_BG_SVG_V86}` +
+      `<div class="cb86-intro-beam cb86-beam-a"></div>` +
+      `<div class="cb86-intro-beam cb86-beam-b"></div>` +
+      `<div class="cb86-intro-ribbon cb86-rib-1"></div>` +
+      `<div class="cb86-intro-ribbon cb86-rib-2"></div>` +
+      `<div class="cb86-intro-ribbon cb86-rib-3"></div>` +
+      `<div class="cb86-intro-center">` +
+        `<div class="cb86-intro-ring"></div>` +
+        `<div class="cb86-intro-ring cb86-ring-2"></div>` +
+        `<div class="cb86-intro-crest">${COWBALL_CREST_SVG_V86}</div>` +
+        `<div class="cb86-intro-kicker">${copy.editionLabel}</div>` +
+        `<div class="cb86-intro-word"><span class="cb86-brand-lock">COW<em>BALL</em></span><b>27</b><span class="cb86-word-glint" aria-hidden="true"></span></div>` +
+        `<div class="cb86-intro-sub">${copy.introTagline}</div>` +
+      `</div>` +
+      `<div class="cb86-intro-wipe"></div>` +
+      `<button type="button" id="cbIntroSkipBtnV86" class="cb86-skip-btn" aria-label="${copy.skipLabel}">${copy.skipLabel} ▶</button>` +
+    `</div>`;
+  document.body.appendChild(ov);
+  finishSplashV86(true);
+
+  let finished = false;
+  let endTimer = 0;
+  let wipeTimer = 0;
+  let unlockTimer = 0;
+  let armed = false;
+
+  const cleanup = () => {
+    if (endTimer) clearTimeout(endTimer);
+    if (wipeTimer) clearTimeout(wipeTimer);
+    if (unlockTimer) clearTimeout(unlockTimer);
+    window.removeEventListener('keydown', onKey, true);
+    ov.removeEventListener('click', onTap);
+  };
+
+  const finishIntro = (fastSkip) => {
+    if (finished) return;
+    finished = true;
+    cleanup();
+    if (typeof onComplete === 'function') onComplete();
+    ov.classList.add(fastSkip ? 'cb86-intro-skip-exit' : 'cb86-intro-done-exit');
+    setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); }, fastSkip ? 190 : 420);
+  };
+
+  const onTap = (e) => {
+    const isBtn = e && e.target && e.target.closest && e.target.closest('#cbIntroSkipBtnV86');
+    if (isBtn || armed) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      finishIntro(true);
+    }
+  };
+  const onKey = (e) => {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finishIntro(true);
+    }
+  };
+
+  ov.addEventListener('click', onTap);
+  window.addEventListener('keydown', onKey, true);
+  unlockTimer = setTimeout(() => { armed = true; }, plan.skipUnlockMs);
+  wipeTimer = setTimeout(() => {
+    if (finished) return;
+    if (typeof onComplete === 'function') onComplete();
+    ov.classList.add('is-wiping');
+  }, plan.wipeStartMs);
+  endTimer = setTimeout(() => finishIntro(false), plan.durationMs);
+}
+
+window.__cbMatchLoadHoldUntilV86 = 0;
+function showMatchLoadingScreenV86(cfg) {
+  const prefersReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const skipLoader = !!(
+    !cfg ||
+    cfg.skipIntro ||
+    cfg.net ||
+    cfg.training ||
+    cfg.customMode === 'foottennis' ||
+    cfg.customMode === 'gkSurvival' ||
+    cfg.challengeId ||
+    prefersReduced ||
+    settings.uiAnim === 'off'
+  );
+  const old = document.getElementById('cbMatchLoadV86');
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+  if (skipLoader) {
+    window.__cbMatchLoadHoldUntilV86 = 0;
+    return;
+  }
+
+  const tA = (cfg && cfg.tA) || sideTeam[0] || TEAMS[0];
+  const tB = (cfg && cfg.tB) || sideTeam[1] || TEAMS[1];
+  const lsMod = getLoadingModV86();
+  const stadLbl = STADIUM_LABELS_V77[settings.stadium] || STADIUM_LABELS_V77.classic;
+  const wLbl = WEATHER_LABELS_V70[(curEnv && curEnv.weather) || settings.weather] || WEATHER_LABELS_V70.clear;
+  const tLbl = TOD_LABELS_V77[(curEnv && curEnv.tod) || settings.tod] || TOD_LABELS_V77.day;
+  const fmtLbl = `${Number(cfg.size || settings.size || 5)}×${Number(cfg.size || settings.size || 5)}`;
+  const model = (lsMod && typeof lsMod.buildMatchLoadingModel === 'function')
+    ? lsMod.buildMatchLoadingModel({
+        lang: settings.lang,
+        teamAName: tA && tA.name,
+        teamACode: tA && tA.code,
+        teamBName: tB && tB.name,
+        teamBCode: tB && tB.code,
+        stadiumLabel: stadLbl,
+        weatherLabel: wLbl,
+        todLabel: tLbl,
+        formatLabel: fmtLbl,
+        seed: (score[0] + score[1] + Date.now()) | 0
+      })
+    : {
+        teamAName: (tA && tA.name) || 'TEAM A',
+        teamACode: (tA && tA.code) || 'TM1',
+        teamBName: (tB && tB.name) || 'TEAM B',
+        teamBCode: (tB && tB.code) || 'TM2',
+        metaLine: `${stadLbl} · ${wLbl} · ${tLbl} · ${fmtLbl}`,
+        headline: 'Выход команд на поле',
+        tip: INIT_TIPS_V86[0]
+      };
+  const copy = (lsMod && typeof lsMod.getLoadingCopy === 'function')
+    ? lsMod.getLoadingCopy(settings.lang)
+    : { skipLabel: 'Пропустить' };
+
+  const renderBadge = (t, c1) => {
+    if (t && t.custom && t.crestSvg) return `<div class="cb86-vs-crest">${t.crestSvg}</div>`;
+    return `<div class="cb86-vs-crest"><span class="kit big k${(t && t.pat) | 0}" style="--tc:${hex((t && t.c1) || c1)};--tc2:${hex((t && t.c2) || 0xffffff)}"><i></i></span></div>`;
+  };
+
+  const holdMs = settings.uiAnim === 'reduced' ? 600 : 1500;
+  window.__cbMatchLoadHoldUntilV86 = performance.now() + holdMs;
+
+  const ov = document.createElement('div');
+  ov.id = 'cbMatchLoadV86';
+  ov.setAttribute('role', 'status');
+  ov.setAttribute('aria-label', model.headline);
+  ov.innerHTML =
+    `<div class="cb86-ml-bg">${PITCH_BG_SVG_V86}<div class="cb86-ml-glow-l" style="--tc:${hex((tA && tA.c1) || 0x22c55e)}"></div><div class="cb86-ml-glow-r" style="--tc:${hex((tB && tB.c1) || 0x38bdf8)}"></div></div>` +
+    `<div class="cb86-ml-panel">` +
+      `<div class="cb86-ml-kicker">${cbEsc(model.headline)}</div>` +
+      `<div class="cb86-ml-matchup">` +
+        `<div class="cb86-ml-side home" style="--tc:${hex((tA && tA.c1) || 0x22c55e)}">${renderBadge(tA, 0x22c55e)}<div class="cb86-ml-code">${cbEsc(model.teamACode)}</div><div class="cb86-ml-name">${cbEsc(model.teamAName)}</div></div>` +
+        `<div class="cb86-ml-vs"><span>VS</span></div>` +
+        `<div class="cb86-ml-side away" style="--tc:${hex((tB && tB.c1) || 0x38bdf8)}">${renderBadge(tB, 0x38bdf8)}<div class="cb86-ml-code">${cbEsc(model.teamBCode)}</div><div class="cb86-ml-name">${cbEsc(model.teamBName)}</div></div>` +
+      `</div>` +
+      `<div class="cb86-ml-meta">${cbEsc(model.metaLine)}</div>` +
+      `<div class="cb86-ml-bar"><i style="--dur:${holdMs}ms"></i></div>` +
+      `<div class="cb86-ml-tip">${cbEsc(model.tip)}</div>` +
+      `<button type="button" class="cb86-skip-btn cb86-ml-skip" aria-label="${cbEsc(copy.skipLabel)}">${cbEsc(copy.skipLabel)} ▶</button>` +
+    `</div>`;
+  document.body.appendChild(ov);
+
+  let dismissed = false;
+  let timer = 0;
+  const closeLoader = () => {
+    if (dismissed) return;
+    dismissed = true;
+    if (timer) clearTimeout(timer);
+    window.__cbMatchLoadHoldUntilV86 = 0;
+    window.removeEventListener('keydown', onKey, true);
+    ov.removeEventListener('click', closeLoader);
+    ov.classList.add('is-exit');
+    setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 240);
+  };
+  const onKey = (e) => {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLoader();
+    }
+  };
+  ov.addEventListener('click', closeLoader);
+  window.addEventListener('keydown', onKey, true);
+  timer = setTimeout(closeLoader, holdMs);
+}
+
 async function init() {
  try {
   const autostart = new URLSearchParams(location.search).get('autostart') === '1';
@@ -10535,16 +10987,17 @@ async function init() {
   applyVisualFilters(); camera.fov = settings.cameraFov; camera.updateProjectionMatrix();
   await initStepV28(30, 1); buildStands(); cbInstallFieldStageV19(); applyEnv(settings.tod, settings.weather);
   if (settings.comp && settings.comp.done) { settings.comp = null; }
-  await initStepV28(70, 2); enterMenuScene();
-  if (!__cbIsSoftwareGl && typeof renderer.compile === 'function') { try { renderer.compile(scene, camera); } catch (_) {} }
-  await initStepV28(92, 3);
+  await initStepV28(65, 2); enterMenuScene();
+  await initStepV28(88, 3);
+  prewarmHardwareResourcesV85();
   if (window.CowballModules?.ready) attachModulesV72();
   else window.addEventListener('cowball-modules-ready', attachModulesV72, { once: true });
   try { syncScene(0); renderer.render(scene, camera); } catch (_) {}
+  await initStepV28(100, 3);
   resizeGL._sceneReady = true;
   renderHome();
-  const sp = $('splash'); if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
   if (autostart) {
+    finishSplashV86(false);
     const tA = teamById(settings.myTeam) || TEAMS[0];
     const tB = TEAMS.find(t => t.id !== tA.id) || TEAMS[1];
     settings.tutDone = true;
@@ -10552,7 +11005,13 @@ async function init() {
     startMatch({ tA, tB, size: settings.size || 5, versus: false, ko: false, comp: false, noTactics: true, skipIntro: true });
     applyUIState();
   } else {
-    show('home');
+    let menuShown = false;
+    const revealMenu = () => {
+      if (menuShown) return;
+      menuShown = true;
+      show('home');
+    };
+    playLaunchIntroV86(revealMenu);
   }
   requestAnimationFrame(loop);
   if (window.__TEST) window.__cowball = { settings, ACT, get state() { return state; }, cows, pens, openTeams, teamGo, get comp() { return comp; }, setComp(c) { comp = c; }, renderHub, finishComp, enterHub, renderHome, show, get screen() { return screen; }, get ut() { return window.CowballModules?.ut?.getState?.(); }, renderUT: () => window.CowballModules?.ut?.render?.(), utOpenPack: p => window.CowballModules?.ut?.actions?.utPack?.({ v: p }), utAutoLineup: () => window.CowballModules?.ut?.utAutoLineup?.(), renderer, scene, camera, ball, wx, wz, onSettingChanged, applyEnv, applyGfxQuality, syncScene, updateParticles, rainLines, grass3DV68, patchPlane, snowCover, atmoFxV68, cbPitchWearV68 };
@@ -10945,10 +11404,39 @@ setScreen = function(name){
   _opaqueMenuRendered = false;
   if (screenAnimTimer) { clearTimeout(screenAnimTimer); screenAnimTimer=0; }
   const next = name && SCREENS.includes(name) ? name : null;
-  const alreadyVisible = next ? !!$('sc-'+next) && !$('sc-'+next).classList.contains('hide') : !screen;
+  const alreadyVisible = next ? !!$('sc-'+next) && !$('sc-'+next).classList.contains('hide') && !$('sc-'+next).classList.contains('menu-exit') : !screen;
   if (next === screen && alreadyVisible) return;
+  const prev = screen;
   screen = next;
-  SCREENS.forEach(s=>{const el=$('sc-'+s);if(!el)return;if(s===screen){el.classList.remove('hide','menu-exit','menu-enter','cb-interacted');el.setAttribute('aria-hidden','false');void el.offsetWidth;el.classList.add('menu-enter');}else{el.classList.add('hide');el.classList.remove('menu-enter','menu-exit','cb-interacted');el.setAttribute('aria-hidden','true');}});
+  let exitingEl = null;
+  SCREENS.forEach(s=>{
+    const el=$('sc-'+s); if(!el) return;
+    if(s===screen){
+      el.classList.remove('hide','menu-exit','menu-enter','cb-interacted');
+      el.setAttribute('aria-hidden','false');
+      void el.offsetWidth;
+      el.classList.add('menu-enter');
+    } else if(s===prev && !el.classList.contains('hide')) {
+      el.classList.remove('menu-enter','cb-interacted');
+      el.classList.add('menu-exit');
+      el.setAttribute('aria-hidden','true');
+      exitingEl = el;
+    } else {
+      el.classList.add('hide');
+      el.classList.remove('menu-enter','menu-exit','cb-interacted');
+      el.setAttribute('aria-hidden','true');
+    }
+  });
+  if(exitingEl){
+    const targetExit = exitingEl;
+    screenAnimTimer = setTimeout(()=>{
+      screenAnimTimer = 0;
+      if(targetExit && screen !== prev){
+        targetExit.classList.add('hide');
+        targetExit.classList.remove('menu-exit');
+      }
+    }, 185);
+  }
 };
 // FPS lives under Performance, and its off-by-default behaviour is retained.
 (()=>{const gx=SET_TABS.find(t=>t.id==='gfx'),pf=SET_TABS.find(t=>t.id==='performance');if(gx&&pf){const i=gx.items.findIndex(x=>x.k==='showFps');if(i>=0){const [it]=gx.items.splice(i,1);if(!pf.items.some(x=>x.k==='showFps'))pf.items.unshift(it);}}})();
@@ -11587,7 +12075,7 @@ function applyShadowPolicyV24(){
   const bSh=getPerfBudgetsV84();
   const shadowPreset=settings.shadowQ==='auto'?(bSh.shadowEnabled?(lvShadow==='low'?'off':lvShadow==='med'?'low':lvShadow==='ultra'?'ultra':'high'):'off'):settings.shadowQ;
   const wantAny=qualityOn&&shadowPreset!=='off'&&(wantFour||settings.shadowQ!=='off');
-  const shadowSize=Math.min(bSh.shadowMapSize||1024, shadowPreset==='low'?768:shadowPreset==='medium'?1024:1536);
+  const shadowSize=Math.min(bSh.shadowMapSize||1024, shadowPreset==='low'?768:shadowPreset==='medium'?1024:2048);
   renderer.shadowMap.enabled=!!wantAny;
   shadowMat.opacity=renderer.shadowMap.enabled?0.25:0.48;
   renderer.shadowMap.type=(shadowPreset==='low'||IS_TOUCH)?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
@@ -13582,7 +14070,7 @@ function installCowballPostFXV36() {
       try { applyVisualFilters(); rawRender(scene, camera); } catch (_) { window.__cbLog && window.__cbLog(_); }
     }
   };
-  renderer.__cowballPostFXV36 = { target, msaaTarget, aoRT, bloomRT, bloomDownRT1, bloomDownRT2, material: postMaterial, aoMaterial, bloomMaterial, scene: postScene, camera: postCamera, resize: resizeCowballPostFXV36, update: updateCowballShaderUniforms };
+  renderer.__cowballPostFXV36 = { target, msaaTarget, aoRT, bloomRT, bloomDownRT1, bloomDownRT2, material: postMaterial, aoMaterial, bloomMaterial, scene: postScene, bloomScene, bloomDownScene, bloomUpScene, aoScene, camera: postCamera, resize: resizeCowballPostFXV36, update: updateCowballShaderUniforms };
   window.addEventListener('resize', resizeCowballPostFXV36, { passive: true });
   try { resizeCowballPostFXV36(); applyVisualFilters(); } catch (_) { window.__cbLog && window.__cbLog(_); }
 }

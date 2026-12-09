@@ -15,9 +15,15 @@
 <meta property="og:description" content="Cowball — 3D football game with cows: quick matches, tournaments, club career, Ultimate Team, and local/online multiplayer.">
 <meta property="og:type" content="website">
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#0a1020;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif}
+  html,body{margin:0;height:100%;overflow:hidden;background:#060a14;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif}
   .hide,.scr.hide{display:none!important}
-  #splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#070b12;color:#f8fafc;font:700 22px/1.35 system-ui,-apple-system,sans-serif}
+  #splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:radial-gradient(110% 80% at 50% 10%,#12253f 0%,#091224 46%,#050912 100%);color:#f8fafc;font:700 22px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden}
+  #splash .cb-boot-init{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(88vw,440px);position:relative;z-index:2}
+  #splash .cb-boot-word{font:900 clamp(32px,6vw,48px)/1 system-ui,-apple-system,sans-serif;letter-spacing:-.03em;text-transform:uppercase;color:#fff}
+  #splash .cb-boot-word em{font-style:normal;color:#b8ff3d}
+  #splash .cb-boot-bar{width:100%;height:7px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+  #splash .cb-boot-bar i{display:block;height:100%;width:8%;background:linear-gradient(90deg,#16a34a,#22c55e,#b8ff3d);border-radius:999px}
+  #splash .cb-boot-sub{font:600 12px/1.4 system-ui,-apple-system,sans-serif;color:#94a3b8;letter-spacing:.08em;text-transform:uppercase}
   #splash .cb-boot-warn{max-width:520px;padding:16px 20px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:#121826;font-size:15px;font-weight:500;line-height:1.5;color:#cbd5e1}
   #splash .cb-boot-warn strong{display:block;margin-bottom:6px;font-size:18px;color:#b8ff3d}
 </style>
@@ -239,7 +245,7 @@
 
 <div class="scr hide" id="sc-net"><div class="wcol nxWrap"><div class="ttl">Игра по сети</div><div id="netBody"></div></div></div>
 <div id="brandMark"></div>
-<div id="splash">Cowball · загрузка…</div>
+<div id="splash"><div class="cb-boot-init"><div class="cb-boot-word">COW<em>BALL</em> 27</div><div class="cb-boot-bar"><i></i></div><div class="cb-boot-sub">Загрузка стадиона…</div></div></div>
 <div id="rot">Поверни телефон горизонтально</div>
 
 <script type="module" src="/src/main.tsx"></script>

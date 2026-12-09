@@ -23,6 +23,8 @@ import { createCowballAssetAudio } from './modules/audio-assets';
 import * as matchTelemetryMod from './core/matchTelemetry';
 import * as cameraRigMod from './core/camera-rig';
 import * as lodQualityMod from './core/lod-quality';
+import * as cowRigMod from './core/cow-rig';
+import * as loadingScreensMod from './core/loading-screens';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -109,6 +111,8 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   matchTelemetry: matchTelemetryMod as unknown as Record<string, unknown>,
   cameraRig: cameraRigMod as unknown as Record<string, unknown>,
   lodQuality: lodQualityMod as unknown as Record<string, unknown>,
+  cowRig: cowRigMod as unknown as Record<string, unknown>,
+  loadingScreens: loadingScreensMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;
