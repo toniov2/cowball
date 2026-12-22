@@ -65,6 +65,23 @@ export function createCowballEngine() {
     return entityGrid.queryRadius(x, y, radius, out);
   }
 
+  function applyWorkerInfluence(
+    cells: Float32Array,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+  ): InfluenceGridResult {
+    if (cells && cells.length === influenceCells.length) {
+      influenceCells.set(cells);
+    }
+    lastInfluenceGrid.left = left;
+    lastInfluenceGrid.top = top;
+    lastInfluenceGrid.width = width;
+    lastInfluenceGrid.height = height;
+    return lastInfluenceGrid;
+  }
+
   function updateInfluenceSync(
     entities: readonly GridEntity[],
     left: number,
@@ -104,6 +121,7 @@ export function createCowballEngine() {
     FlatbushSectorIndex,
     rebuildEntityGrid,
     queryNearbyEntities,
+    applyWorkerInfluence,
     updateInfluenceSync,
     samplePitchControl,
     setStadiumSectors,

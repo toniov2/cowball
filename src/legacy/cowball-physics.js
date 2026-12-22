@@ -9,49 +9,6 @@
     return r - Math.PI;
   };
 
-  function moveVelocity(vx, vy, targetX, targetY, dt, out) {
-    dt = clamp(Number(dt) || 1, 0.1, 3);
-    const speed = Math.hypot(vx, vy);
-    const targetSpeed = Math.hypot(targetX, targetY);
-    const res = out || { vx: 0, vy: 0 };
-    if (targetSpeed < 0.015) {
-      // Natural grass-stride coasting deceleration when input stops.
-      const coastDrag = speed > 1.2 ? 0.16 : 0.13;
-      const nextSpeed = Math.max(0, speed * Math.pow(0.91, dt) - coastDrag * dt);
-      if (speed < 0.001 || nextSpeed <= 0.012) { res.vx = 0; res.vy = 0; return res; }
-      const scale = nextSpeed / speed;
-      res.vx = vx * scale; res.vy = vy * scale;
-      return res;
-    }
-
-    const targetAngle = Math.atan2(targetY, targetX);
-    const currentAngle = speed > 0.08 ? Math.atan2(vy, vx) : targetAngle;
-    const delta = wrapAngle(targetAngle - currentAngle);
-    const normalizedSpeed = clamp(speed / 2.25, 0, 1);
-
-    // High sprint velocity widens turning radius; slower stride turns more tightly.
-    const turnRate = 0.125 + (1 - normalizedSpeed) * 0.145;
-    const nextAngle = speed > 0.08
-      ? currentAngle + clamp(delta, -turnRate * dt, turnRate * dt)
-      : targetAngle;
-
-    // Sharp cuts require planting a hoof and scrubbing momentum before re-accelerating.
-    const absDelta = Math.abs(delta);
-    const turnFactor = absDelta > 1.85 ? 0.44 : absDelta > 1.1 ? 0.68 : 1;
-    const desiredSpeed = targetSpeed * turnFactor;
-    const accelRate = desiredSpeed >= speed
-      ? (0.145 + (1 - normalizedSpeed) * 0.085)
-      : (absDelta > 1.4 ? 0.24 : 0.17);
-    const nextSpeed = speed + clamp(desiredSpeed - speed, -accelRate * dt, accelRate * dt);
-    const carryBlend = clamp(0.14 * normalizedSpeed * Math.sin(absDelta), 0, 0.22);
-    const mvx = Math.cos(nextAngle) * nextSpeed;
-    const mvy = Math.sin(nextAngle) * nextSpeed;
-    const invBlend = 1 - carryBlend;
-    res.vx = vx * carryBlend + mvx * invBlend;
-    res.vy = vy * carryBlend + mvy * invBlend;
-    return res;
-  }
-
   function shotLift(charge) {
     const c = clamp(Number(charge) || 0, 0, 1);
     // Tap shots stay low; a charged strike can reach a realistic arc and approach the crossbar.
@@ -93,47 +50,6 @@
     const d = Math.max(0, Number(distToKeeper) || 0);
     const closeFactor = clamp(1 - d / 220, 0, 1);
     return clamp(0.115 + closeFactor * 0.085, 0.115, 0.20);
-  }
-
-  function applyBallSpin(vx, vy, spin, dt, out) {
-    const step = clamp(Number(dt) || 1, 0.05, 3);
-    const s = clamp(Number(spin) || 0, -0.095, 0.095);
-    const speed = Math.hypot(vx, vy);
-    const res = out || { vx: 0, vy: 0, spin: 0 };
-    if (Math.abs(s) < 0.0001 || speed < 0.22) {
-      res.vx = vx; res.vy = vy; res.spin = s * Math.pow(0.88, step);
-      return res;
-    }
-    const nx = -vy / speed;
-    const ny = vx / speed;
-    const mag = s * clamp(speed / 8.5, 0.2, 1.45) * step;
-    res.vx = vx + nx * mag;
-    res.vy = vy + ny * mag;
-    res.spin = s * Math.pow(0.986, step);
-    return res;
-  }
-
-  function applyWeatherWind(vx, vy, h, windX, windY, weather, dt, out) {
-    const step = clamp(Number(dt) || 1, 0.05, 3);
-    const height = Number(h) || 0;
-    let nvx = Number(vx) || 0;
-    let nvy = Number(vy) || 0;
-    if (height > 0.08) {
-      const airFactor = clamp(0.0022 * Math.min(2.2, height), 0, 0.006);
-      nvx += (Number(windX) || 0) * airFactor * step;
-      nvy += (Number(windY) || 0) * airFactor * step;
-    } else if (weather === 'snow') {
-      const drag = Math.pow(0.986, step);
-      nvx *= drag;
-      nvy *= drag;
-    } else if (weather === 'rain') {
-      const slick = Math.pow(1.0035, step);
-      nvx *= slick;
-      nvy *= slick;
-    }
-    const res = out || { vx: 0, vy: 0 };
-    res.vx = nvx; res.vy = nvy;
-    return res;
   }
 
   function timedShotBonus(charge) {
@@ -597,7 +513,6 @@
   }
 
   global.CowballPhysicsV47 = Object.freeze({
-    moveVelocity,
     moveVelocitySurface,
     shotLift,
     chipLift,
@@ -606,8 +521,6 @@
     dampAlpha,
     dribbleBallTarget,
     stepRealisticDribble,
-    applyBallSpin,
-    applyWeatherWind,
     stepBallDynamics,
     computeFirstTouch,
     resolveBodyDuel,

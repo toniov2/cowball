@@ -148,6 +148,7 @@ export interface CowballModulesRegistry {
   lodQuality?: Record<string, unknown>;
   cowRig?: Record<string, unknown>;
   loadingScreens?: Record<string, unknown>;
+  gpuProfile?: Record<string, unknown>;
   core: CoreBridgeApi | null;
   attachCore: (api: CoreBridgeApi) => void;
   actions: Record<string, (d?: Record<string, unknown>) => unknown>;

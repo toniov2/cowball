@@ -7,93 +7,180 @@ import type {
 import TacticalWorker from './tactical.worker?worker&inline';
 
 export interface TacticalWorkerClientOptions {
-  enabled?: boolean;
+  maxWorkers?: number;
 }
 
 /**
- * Background coordinator for tactical AI (dribble headings, off-ball runs) and ballistics prediction.
- * Runs in a dedicated Web Worker (inlined in production single-file builds) and degrades gracefully offline/headless.
+ * Multi-core Web Worker pool coordinator for tactical AI (dribble headings, off-ball runs),
+ * spatial pitch-control influence grid, and ballistic prediction.
  */
 export class TacticalWorkerClient {
   isWorkerActive = false;
+  poolSize = 0;
+  completedFrames = 0;
   droppedStale = 0;
   timeouts = 0;
-  private worker: Worker | null = null;
-  private inflight = false;
+  private workers: Worker[] = [];
+  private inflightShards = 0;
   private inflightSince = 0;
-  private readonly timeoutMs = 450;
+  private readonly timeoutMs = 260;
   private seq = 0;
   private lastAppliedSeq = 0;
   private lastTickAt = 0;
+  private lastInfluenceAt = 0;
   private adviceByIdx = new Map<number, CowTacticalAdvice>();
   private lastBallPred: BallPredictionResult | null = null;
+  private lastInfluenceCells: Float32Array | null = null;
+  private readonly outboundMsg: TacticalFrameRequest = {
+    seq: 0,
+    shardIndex: 0,
+    shardCount: 1,
+    wantBallAndGrid: true,
+    left: 20,
+    top: 10,
+    right: 780,
+    bottom: 440,
+    ballX: 400,
+    ballY: 225,
+    ballVx: 0,
+    ballVy: 0,
+    ballH: 0,
+    ballVh: 0,
+    ballSpin: 0,
+    ballTopspin: 0,
+    windX: 0,
+    windY: 0,
+    weather: 'clear',
+    wetness: 0,
+    lowGrav: false,
+    cows: [],
+  };
 
-  init(): void {
+  init(options?: TacticalWorkerClientOptions): void {
     if (this.isWorkerActive || typeof Worker === 'undefined') {
       return;
     }
+    const hwCores =
+      typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency)
+        ? navigator.hardwareConcurrency
+        : 4;
+    const defaultCap = hwCores >= 6 ? Math.min(4, Math.floor(hwCores / 2)) : hwCores >= 4 ? 2 : 1;
+    const targetPool = Math.max(1, Math.min(4, options?.maxWorkers ?? defaultCap));
+
     try {
-      const w = new TacticalWorker();
-      w.onmessage = (ev: MessageEvent<TacticalFrameResponse>) => {
-        this.applyResponse(ev.data);
-      };
-      w.onerror = () => {
-        this.inflight = false;
-        this.inflightSince = 0;
-        this.isWorkerActive = false;
-      };
-      this.worker = w;
-      this.isWorkerActive = true;
+      for (let i = 0; i < targetPool; i++) {
+        const w = new TacticalWorker();
+        w.onmessage = (ev: MessageEvent<TacticalFrameResponse>) => {
+          this.applyResponse(ev.data);
+        };
+        w.onerror = () => {
+          this.workers = this.workers.filter((item) => item !== w);
+          try {
+            w.terminate();
+          } catch {
+            // noop
+          }
+          this.poolSize = this.workers.length;
+          if (this.poolSize === 0) {
+            this.inflightShards = 0;
+            this.inflightSince = 0;
+            this.isWorkerActive = false;
+          }
+        };
+        this.workers.push(w);
+      }
+      this.poolSize = this.workers.length;
+      this.isWorkerActive = this.poolSize > 0;
     } catch {
-      this.isWorkerActive = false;
-      this.worker = null;
+      this.dispose();
     }
   }
 
-  /** Applies a worker response while discarding stale out-of-order packets. */
+  /** Applies a sharded worker response while discarding stale packets from older sequences. */
   applyResponse(data: TacticalFrameResponse | null | undefined): boolean {
-    this.inflight = false;
-    this.inflightSince = 0;
+    if (this.inflightShards > 0) this.inflightShards--;
+    if (this.inflightShards <= 0) {
+      this.inflightShards = 0;
+      this.inflightSince = 0;
+    }
     if (!data) return false;
-    if (typeof data.seq === 'number' && data.seq < this.lastAppliedSeq) {
+    const seq = typeof data.seq === 'number' ? data.seq : 0;
+    if (seq < this.lastAppliedSeq) {
       this.droppedStale++;
       return false;
     }
-    if (typeof data.seq === 'number') {
-      this.lastAppliedSeq = data.seq;
+    if (seq > this.lastAppliedSeq) {
+      this.lastAppliedSeq = seq;
+      this.completedFrames++;
     }
-    this.lastBallPred = data.ballPred;
-    this.adviceByIdx.clear();
-    for (let i = 0; i < data.advice.length; i++) {
-      const item = data.advice[i];
-      this.adviceByIdx.set(item.idx, item);
+    if (data.ballPred) {
+      this.lastBallPred = data.ballPred;
+    }
+    if (data.influenceCells && data.influenceCells.length > 0) {
+      this.lastInfluenceCells = data.influenceCells;
+      this.lastInfluenceAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    }
+    if (Array.isArray(data.advice)) {
+      for (let i = 0; i < data.advice.length; i++) {
+        const item = data.advice[i];
+        this.adviceByIdx.set(item.idx, item);
+      }
     }
     return true;
   }
 
   evaluateFrame(req: Omit<TacticalFrameRequest, 'seq'>): void {
-    if (!this.isWorkerActive || !this.worker) return;
+    const nWorkers = this.workers.length;
+    if (!this.isWorkerActive || nWorkers === 0) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (this.inflight) {
+    if (this.inflightShards > 0) {
       if (this.inflightSince > 0 && now - this.inflightSince > this.timeoutMs) {
-        this.inflight = false;
+        this.inflightShards = 0;
         this.inflightSince = 0;
         this.timeouts++;
       } else {
         return;
       }
     }
-    if (now - this.lastTickAt < 32) return; // ~30Hz async tactical updates without saturating message channel
+    if (now - this.lastTickAt < 14) return; // ~70Hz parallel worker ticks synchronized with frame cadence
     this.lastTickAt = now;
-    this.inflight = true;
-    this.inflightSince = now;
     this.seq++;
-    try {
-      this.worker.postMessage({ ...req, seq: this.seq } as TacticalFrameRequest);
-    } catch {
-      this.inflight = false;
-      this.inflightSince = 0;
+
+    const activeShards = req.cows.length >= 6 && nWorkers > 1 ? Math.min(nWorkers, req.cows.length) : 1;
+    const msg = this.outboundMsg;
+    msg.seq = this.seq;
+    msg.shardCount = activeShards;
+    msg.left = req.left;
+    msg.top = req.top;
+    msg.right = req.right;
+    msg.bottom = req.bottom;
+    msg.ballX = req.ballX;
+    msg.ballY = req.ballY;
+    msg.ballVx = req.ballVx;
+    msg.ballVy = req.ballVy;
+    msg.ballH = req.ballH;
+    msg.ballVh = req.ballVh;
+    msg.ballSpin = req.ballSpin;
+    msg.ballTopspin = req.ballTopspin;
+    msg.windX = req.windX;
+    msg.windY = req.windY;
+    msg.weather = req.weather;
+    msg.wetness = req.wetness;
+    msg.lowGrav = req.lowGrav;
+    msg.cows = req.cows;
+
+    this.inflightShards = activeShards;
+    this.inflightSince = now;
+    for (let s = 0; s < activeShards; s++) {
+      msg.shardIndex = s;
+      msg.wantBallAndGrid = s === 0;
+      try {
+        this.workers[s].postMessage(msg);
+      } catch {
+        if (this.inflightShards > 0) this.inflightShards--;
+      }
     }
+    if (this.inflightShards <= 0) this.inflightSince = 0;
   }
 
   getAdvice(cowIdx: number): CowTacticalAdvice | undefined {
@@ -104,22 +191,48 @@ export class TacticalWorkerClient {
     return this.lastBallPred;
   }
 
+  getInfluenceCells(maxAgeMs = 350): Float32Array | null {
+    if (!this.lastInfluenceCells) return null;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastInfluenceAt > maxAgeMs) return null;
+    return this.lastInfluenceCells;
+  }
+
+  getStats() {
+    return {
+      isWorkerActive: this.isWorkerActive,
+      poolSize: this.poolSize,
+      seq: this.seq,
+      completedFrames: this.completedFrames,
+      droppedStale: this.droppedStale,
+      timeouts: this.timeouts,
+      adviceCount: this.adviceByIdx.size,
+    };
+  }
+
   clear(): void {
     this.adviceByIdx.clear();
     this.lastBallPred = null;
-    this.inflight = false;
+    this.lastInfluenceCells = null;
+    this.inflightShards = 0;
     this.inflightSince = 0;
     this.lastAppliedSeq = this.seq;
   }
 
   dispose(): void {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
+    for (let i = 0; i < this.workers.length; i++) {
+      try {
+        this.workers[i].terminate();
+      } catch {
+        // noop
+      }
     }
+    this.workers.length = 0;
+    this.poolSize = 0;
     this.adviceByIdx.clear();
     this.lastBallPred = null;
-    this.inflight = false;
+    this.lastInfluenceCells = null;
+    this.inflightShards = 0;
     this.inflightSince = 0;
     this.isWorkerActive = false;
   }

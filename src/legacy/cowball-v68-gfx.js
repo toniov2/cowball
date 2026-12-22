@@ -125,8 +125,9 @@
   let _cachedMaps = null;
   function getActorMaps(renderer, isSoft) {
     if (_cachedMaps) return _cachedMaps;
-    const aniso = isSoft || !renderer ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const kitSz = isSoft ? 128 : 256;
+    const gpuProf = window.__cbGpuProfileV88;
+    const aniso = isSoft || !renderer ? 1 : Math.min((gpuProf && gpuProf.recommendedAnisotropy) || 4, renderer.capabilities.getMaxAnisotropy());
+    const kitSz = isSoft ? 128 : (gpuProf && (gpuProf.tierClass === 'discrete' || gpuProf.tierClass === 'apple_silicon') ? 256 : 128);
     const kitNormal = heightToNormalCanvasTex(kitSz, kitSz, (u, v) => {
       const warp = Math.sin((u * 64 + v * 64) * Math.PI * 2) * 0.20 + Math.cos((u * 64 - v * 64) * Math.PI * 2) * 0.18;
       const hexMesh = Math.sin(u * Math.PI * 48) * Math.sin(v * Math.PI * 48) * 0.12;
@@ -429,7 +430,7 @@
 
   // ================== 2. Persistent Match Pitch Wear & Snow Track Map (1024x512) ==================
   function createPitchWearSystem(fieldW, fieldD, isSoft) {
-    const W = 1024, H = 512;
+    const W = isSoft ? 512 : 1024, H = isSoft ? 256 : 512, pxScale = W / 1024;
     const canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext('2d');
@@ -439,7 +440,7 @@
     texture.generateMipmaps = !isSoft;
     texture.minFilter = isSoft ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = isSoft ? 1 : 4;
+    texture.anisotropy = isSoft ? 1 : Math.min(8, (window.__cbGpuProfileV88 && window.__cbGpuProfileV88.recommendedAnisotropy) || 4);
 
     let dirty = false;
     let tick = 0;
@@ -462,6 +463,7 @@
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, W, H);
       const seedPatch = (nx, ny, rx, ry, str) => {
+        rx *= pxScale; ry *= pxScale;
         ctx.save();
         ctx.translate(nx * W, ny * H);
         ctx.scale(1, ry / rx);

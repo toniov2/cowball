@@ -25,6 +25,7 @@ import * as cameraRigMod from './core/camera-rig';
 import * as lodQualityMod from './core/lod-quality';
 import * as cowRigMod from './core/cow-rig';
 import * as loadingScreensMod from './core/loading-screens';
+import * as gpuProfileMod from './core/gpu-profile';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -113,6 +114,7 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   lodQuality: lodQualityMod as unknown as Record<string, unknown>,
   cowRig: cowRigMod as unknown as Record<string, unknown>,
   loadingScreens: loadingScreensMod as unknown as Record<string, unknown>,
+  gpuProfile: gpuProfileMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;

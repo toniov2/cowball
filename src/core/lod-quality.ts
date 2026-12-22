@@ -11,6 +11,9 @@ export interface PerformanceBudgetInput {
   resPct: number;
   shaderFxOn: boolean;
   fxaaOn: boolean;
+  gpuMsaaCap?: 0 | 2 | 4;
+  gpuShadowCap?: number;
+  gpuAllowAoDof?: boolean;
 }
 
 export interface PerformanceBudgets {
@@ -147,13 +150,17 @@ export function computePerformanceBudgets(input: PerformanceBudgetInput): Perfor
   const effectivePixelRatioScale = Number(((resPct / 100) * (auto >= 2 ? 0.85 : 1)).toFixed(3));
 
   const shadowEnabled = !isSw && !powerSave && tier !== 'low' && auto < 2;
-  const shadowMapSize = !shadowEnabled
+  const rawShadowSize = !shadowEnabled
     ? 512
     : tier === 'ultra' && !isTouch
       ? 1024
       : tier === 'high' && !isTouch
         ? 1024
         : 768;
+  const shadowMapSize =
+    input.gpuShadowCap && input.gpuShadowCap > 0
+      ? Math.min(rawShadowSize === 1024 && input.gpuShadowCap >= 2048 && tier === 'ultra' ? 2048 : rawShadowSize, input.gpuShadowCap)
+      : rawShadowSize;
   const shadowSkipInterval = !shadowEnabled ? 0 : isTouch ? (tier === 'ultra' ? 2 : 3) : tier === 'med' ? 2 : 1;
 
   const wantsAA = Boolean(input.fxaaOn) && !isSw && !powerSave;
@@ -162,13 +169,17 @@ export function computePerformanceBudgets(input: PerformanceBudgetInput): Perfor
     if ((tier === 'ultra' || tier === 'high') && !isTouch && auto === 0) msaaSamples = 4;
     else msaaSamples = 2;
   }
+  if (input.gpuMsaaCap !== undefined) {
+    msaaSamples = Math.min(msaaSamples, input.gpuMsaaCap) as 0 | 2 | 4;
+  }
 
   const fxaaFallback = Boolean(input.fxaaOn) && msaaSamples === 0 && !isSw;
 
   const fxActive = Boolean(input.shaderFxOn) && !isSw && !powerSave && tier !== 'low' && auto < 2;
   const bloomPasses: 0 | 1 | 2 = !fxActive ? 0 : tier === 'ultra' && !isTouch && auto === 0 ? 2 : 1;
-  const aoEnabled = fxActive && tier === 'ultra' && !isTouch && auto === 0;
-  const dofEnabled = fxActive && tier === 'ultra' && !isTouch && auto === 0;
+  const allowGpuAoDof = input.gpuAllowAoDof !== undefined ? Boolean(input.gpuAllowAoDof) : true;
+  const aoEnabled = fxActive && allowGpuAoDof && tier === 'ultra' && !isTouch && auto === 0;
+  const dofEnabled = fxActive && allowGpuAoDof && tier === 'ultra' && !isTouch && auto === 0;
 
   let grassCount = 0;
   if (tier === 'ultra') grassCount = isTouch ? 3600 : 8800;

@@ -21,6 +21,9 @@ export interface WorkerCowSnapshot {
 
 export interface TacticalFrameRequest {
   seq: number;
+  shardIndex?: number;
+  shardCount?: number;
+  wantBallAndGrid?: boolean;
   left: number;
   top: number;
   right: number;
@@ -51,8 +54,11 @@ export interface CowTacticalAdvice {
 
 export interface TacticalFrameResponse {
   seq: number;
+  shardIndex: number;
+  shardCount: number;
   advice: CowTacticalAdvice[];
-  ballPred: BallPredictionResult;
+  ballPred: BallPredictionResult | null;
+  influenceCells?: Float32Array | null;
 }
 
 const HEADING_OFFSETS = [0, 0.34, -0.34, 0.72, -0.72, 1.12, -1.12];
@@ -217,20 +223,43 @@ function evalOffBallRun(
 
 const gridEntities: GridEntity[] = [];
 const influenceScratch = new Float32Array(12 * 8);
+const team0: WorkerCowSnapshot[] = [];
+const team1: WorkerCowSnapshot[] = [];
+const ballInput: BallStateInput = {
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  h: 0,
+  vh: 0,
+  spin: 0,
+  windX: 0,
+  windY: 0,
+  weather: 'clear',
+  lowGrav: false,
+  left: 0,
+  top: 0,
+  right: 0,
+  bottom: 0,
+};
 
 self.onmessage = (ev: MessageEvent<TacticalFrameRequest>) => {
   const req = ev.data;
   if (!req || !Array.isArray(req.cows)) return;
 
+  const shardIndex = Math.max(0, req.shardIndex || 0);
+  const shardCount = Math.max(1, req.shardCount || 1);
+  const wantBallAndGrid = req.wantBallAndGrid !== false;
+
   gridEntities.length = req.cows.length;
-  const team0: WorkerCowSnapshot[] = [];
-  const team1: WorkerCowSnapshot[] = [];
+  team0.length = 0;
+  team1.length = 0;
   let line0 = req.right;
   let line1 = req.left;
 
   for (let i = 0; i < req.cows.length; i++) {
     const c = req.cows[i];
-    gridEntities[i] = { x: c.x, y: c.y, team: c.team };
+    gridEntities[i] = { x: c.x, y: c.y, team: c.team, role: c.role };
     if (c.team === 0) {
       team0.push(c);
       if (c.role !== 'gk' && c.x < line0) line0 = c.x;
@@ -251,28 +280,28 @@ self.onmessage = (ev: MessageEvent<TacticalFrameRequest>) => {
     influenceScratch,
   );
 
-  const ballInput: BallStateInput = {
-    x: req.ballX,
-    y: req.ballY,
-    vx: req.ballVx,
-    vy: req.ballVy,
-    h: req.ballH,
-    vh: req.ballVh,
-    spin: req.ballSpin,
-    windX: req.windX,
-    windY: req.windY,
-    weather: req.weather,
-    lowGrav: req.lowGrav,
-    left: req.left,
-    top: req.top,
-    right: req.right,
-    bottom: req.bottom,
-  };
+  let ballPred: BallPredictionResult | null = null;
+  if (wantBallAndGrid) {
+    ballInput.x = req.ballX;
+    ballInput.y = req.ballY;
+    ballInput.vx = req.ballVx;
+    ballInput.vy = req.ballVy;
+    ballInput.h = req.ballH;
+    ballInput.vh = req.ballVh;
+    ballInput.spin = req.ballSpin;
+    ballInput.windX = req.windX;
+    ballInput.windY = req.windY;
+    ballInput.weather = req.weather;
+    ballInput.lowGrav = req.lowGrav;
+    ballInput.left = req.left;
+    ballInput.top = req.top;
+    ballInput.right = req.right;
+    ballInput.bottom = req.bottom;
+    ballPred = predictBallTrajectory(ballInput, 42, 3);
+  }
 
-  const ballPred = predictBallTrajectory(ballInput, 36, 2);
   const advice: CowTacticalAdvice[] = [];
-
-  for (let i = 0; i < req.cows.length; i++) {
+  for (let i = shardIndex; i < req.cows.length; i += shardCount) {
     const c = req.cows[i];
     if (c.role === 'gk') continue;
     const opps = c.team === 0 ? team1 : team0;
@@ -288,6 +317,25 @@ self.onmessage = (ev: MessageEvent<TacticalFrameRequest>) => {
     });
   }
 
-  const resp: TacticalFrameResponse = { seq: req.seq, advice, ballPred };
-  self.postMessage(resp);
+  if (wantBallAndGrid) {
+    const xferGrid = new Float32Array(grid.cells);
+    const resp: TacticalFrameResponse = {
+      seq: req.seq,
+      shardIndex,
+      shardCount,
+      advice,
+      ballPred,
+      influenceCells: xferGrid,
+    };
+    (self as unknown as { postMessage(msg: unknown, transfer: Transferable[]): void }).postMessage(resp, [xferGrid.buffer]);
+  } else {
+    const resp: TacticalFrameResponse = {
+      seq: req.seq,
+      shardIndex,
+      shardCount,
+      advice,
+      ballPred: null,
+    };
+    self.postMessage(resp);
+  }
 };

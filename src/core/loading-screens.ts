@@ -26,9 +26,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Выход на поле',
     skipLabel: 'Пропустить',
-    editionLabel: 'MATCHDAY EDITION',
-    introTagline: 'СТАДИОН ЗАРЯЖЕН · КИКОФФ 27',
-    kickoffReadyLabel: 'Выход команд на поле',
+    editionLabel: 'MATCHDAY 3D EDITION',
+    introTagline: 'ГЛАВНЫЙ СТАДИОН · ЗВЕЗДА КЛУБА · КИКОФФ 27',
+    kickoffReadyLabel: 'Дуэль капитанов на центре поля',
   },
   en: {
     stages: [
@@ -45,9 +45,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Tunnel Walkout',
     skipLabel: 'Skip',
-    editionLabel: 'MATCHDAY EDITION',
-    introTagline: 'STADIUM IGNITED · KICKOFF 27',
-    kickoffReadyLabel: 'Teams entering the pitch',
+    editionLabel: 'MATCHDAY 3D EDITION',
+    introTagline: 'STADIUM SPOTLIGHT · CLUB HERO · KICKOFF 27',
+    kickoffReadyLabel: 'Captains Faceoff at Kickoff',
   },
   fr: {
     stages: [
@@ -64,9 +64,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Entrée des équipes',
     skipLabel: 'Passer',
-    editionLabel: 'ÉDITION MATCHDAY',
-    introTagline: 'STADE SOUS TENSION · COUP D’ENVOI 27',
-    kickoffReadyLabel: 'Les équipes arrivent sur le terrain',
+    editionLabel: 'ÉDITION MATCHDAY 3D',
+    introTagline: 'PROJECTIONS 3D · CAPITAINE · COUP D’ENVOI 27',
+    kickoffReadyLabel: 'Face-à-face des capitaines',
   },
   es: {
     stages: [
@@ -83,9 +83,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Salida al campo',
     skipLabel: 'Saltar',
-    editionLabel: 'EDICIÓN MATCHDAY',
-    introTagline: 'ESTADIO ENCENDIDO · SAQUE INICIAL 27',
-    kickoffReadyLabel: 'Los equipos saltan al césped',
+    editionLabel: 'EDICIÓN MATCHDAY 3D',
+    introTagline: 'ESTADIO EN 3D · HÉROE DEL CLUB · SAQUE 27',
+    kickoffReadyLabel: 'Duelo de capitanes en el centro',
   },
   tr: {
     stages: [
@@ -102,9 +102,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Sahaya Çıkış',
     skipLabel: 'Geç',
-    editionLabel: 'MATCHDAY SÜRÜMÜ',
-    introTagline: 'STADYUM HAZIR · BAŞLAMA VURUŞU 27',
-    kickoffReadyLabel: 'Takımlar sahaya çıkıyor',
+    editionLabel: 'MATCHDAY 3D SÜRÜMÜ',
+    introTagline: '3D STADYUM · KULÜP YILDIZI · KICKOFF 27',
+    kickoffReadyLabel: 'Kaptanlar Yüz Yüze',
   },
   az: {
     stages: [
@@ -121,9 +121,9 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Meydana çıxış',
     skipLabel: 'Keç',
-    editionLabel: 'MATCHDAY BURAXILIŞI',
-    introTagline: 'STADİON HAZIRDIR · START 27',
-    kickoffReadyLabel: 'Komandalar meydana çıxır',
+    editionLabel: 'MATCHDAY 3D BURAXILIŞI',
+    introTagline: '3D STADİON · KLUB ULDUZU · START 27',
+    kickoffReadyLabel: 'Kapitanların mərkəz dueli',
   },
 };
 
@@ -174,9 +174,9 @@ export function computeLaunchIntroPlan(input: LaunchIntroPolicyInput): LaunchInt
   }
   return {
     play: true,
-    durationMs: 2550,
-    wipeStartMs: 2050,
-    skipUnlockMs: 250,
+    durationMs: 3600,
+    wipeStartMs: 3060,
+    skipUnlockMs: 240,
   };
 }
 
@@ -230,5 +230,131 @@ export function buildMatchLoadingModel(input: MatchLoadingConfigInput): MatchLoa
     metaLine: metaParts.join(' · '),
     headline: copy.kickoffReadyLabel,
     tip,
+  };
+}
+
+export interface ShowcaseCamPose {
+  px: number;
+  py: number;
+  pz: number;
+  lx: number;
+  ly: number;
+  lz: number;
+  fov: number;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function lerpNum(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function smoothStep(t: number): number {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Evaluates the FC Mobile-style 3D camera sweep during the Launch Intro:
+ * 1) Low stadium fly-in across the illuminated center circle (t: 0 -> 0.34)
+ * 2) Heroic 3/4 orbit spotlighting the 3D Cow captain, 3D Trophy & 3D Ball (t: 0.34 -> 0.85)
+ * 3) Smooth crane pullback toward Matchday Hub overview right as the curtain wipes (t: 0.85 -> 1.0)
+ */
+export function evalLaunch3DCamSpline(progress: number, isPortrait: boolean): ShowcaseCamPose {
+  const u = clamp01(Number.isFinite(progress) ? progress : 0);
+  const distMul = isPortrait ? 1.96 : 1.0;
+  const baseFov = isPortrait ? 60 : 43;
+
+  if (u < 0.34) {
+    const k = smoothStep(u / 0.34);
+    return {
+      px: lerpNum(-4.2 * distMul, -1.55 * distMul, k),
+      py: lerpNum(2.75, 1.48, k),
+      pz: lerpNum(6.8 * distMul, 4.05 * distMul, k),
+      lx: lerpNum(-0.25, 0.0, k),
+      ly: lerpNum(1.18, 0.98, k),
+      lz: lerpNum(-0.4, 0.08, k),
+      fov: lerpNum(baseFov + 4, baseFov, k),
+    };
+  }
+
+  if (u < 0.85) {
+    const k = smoothStep((u - 0.34) / 0.51);
+    const orbitAng = lerpNum(-0.37, 0.40, k);
+    const radius = lerpNum(4.32, 4.05, k) * distMul;
+    return {
+      px: Math.sin(orbitAng) * radius,
+      py: lerpNum(1.48, 1.78, k),
+      pz: Math.cos(orbitAng) * radius,
+      lx: lerpNum(0.0, -0.04, k),
+      ly: lerpNum(0.98, 1.02, k),
+      lz: 0.08,
+      fov: lerpNum(baseFov, baseFov - 2, k),
+    };
+  }
+
+  const k = smoothStep((u - 0.85) / 0.15);
+  const startAng = 0.40;
+  const endAng = 0.24;
+  const radius = lerpNum(4.05 * distMul, 7.2 * distMul, k);
+  const ang = lerpNum(startAng, endAng, k);
+  return {
+    px: Math.sin(ang) * radius,
+    py: lerpNum(1.78, 3.1, k),
+    pz: Math.cos(ang) * radius,
+    lx: lerpNum(-0.04, -0.8, k),
+    ly: lerpNum(1.02, 1.05, k),
+    lz: 0.05,
+    fov: lerpNum(baseFov - 2, baseFov + 3, k),
+  };
+}
+
+/**
+ * Evaluates the low-angle broadcast Versus camera during the Pre-Match 3D Faceoff.
+ * Portrait aspect pulls camera back & opens FOV so both 3D captains + center ball frame cleanly.
+ */
+export function evalMatchVs3DCam(progress: number, isPortrait: boolean): ShowcaseCamPose {
+  const u = clamp01(Number.isFinite(progress) ? progress : 0);
+  const k = smoothStep(u);
+  const distMul = isPortrait ? 2.12 : 1.0;
+  const fov = isPortrait ? 60 : 44;
+  const swayX = Math.sin(k * Math.PI * 1.15) * (isPortrait ? 0.30 : 0.72);
+  return {
+    px: lerpNum(-0.78 * distMul, 0.78 * distMul, k) + swayX * 0.25,
+    py: lerpNum(1.46, 1.70, k) + (isPortrait ? 0.44 : 0),
+    pz: lerpNum(5.25 * distMul, 4.60 * distMul, k),
+    lx: 0,
+    ly: isPortrait ? 0.96 : 0.94,
+    lz: 0.08,
+    fov,
+  };
+}
+
+export interface ShowcaseHeroMotion {
+  heroLift: number;
+  heroYawOffset: number;
+  ballY: number;
+  ballSpinY: number;
+  ballSpinX: number;
+  trophyYaw: number;
+  beamSwing: number;
+}
+
+/**
+ * Evaluates zero-allocation procedural motion parameters for the 3D showcase props & heroes.
+ */
+export function evalShowcaseHeroMotion(elapsedSec: number): ShowcaseHeroMotion {
+  const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
+  const hop = Math.abs(Math.sin(t * 4.4)) * 0.14;
+  return {
+    heroLift: hop,
+    heroYawOffset: Math.sin(t * 2.1) * 0.14,
+    ballY: 1.06 + Math.abs(Math.sin(t * 3.8 + 0.5)) * 0.42,
+    ballSpinY: t * 2.6,
+    ballSpinX: t * 1.4,
+    trophyYaw: Math.sin(t * 1.35) * 0.35 + t * 0.55,
+    beamSwing: Math.sin(t * 1.9) * 0.18,
   };
 }
