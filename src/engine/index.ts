@@ -6,7 +6,6 @@ import {
   SpatialHashGrid2D,
   type SectorBoundsItem,
 } from './spatial-index';
-import { NoiseField } from './noise-field';
 import {
   computeInfluenceGrid,
   predictBallTrajectory,
@@ -18,13 +17,11 @@ import {
 } from './ballistics';
 import { TacticalWorkerClient } from '../workers/tactical-client';
 import { mountTelemetryChart, type TelemetryChartHandle } from '../perf/telemetry-chart';
-import { fireCelebrationConfetti } from '../ui/confetti-fx';
 
 export function createCowballEngine() {
   const math = createScratchMathPool();
-  const noise = new NoiseField(27012026);
   const tacticalWorker = new TacticalWorkerClient();
-  const influenceCells = new Float32Array(12 * 8);
+  const influenceCells = new Float32Array(96);
   let lastInfluenceGrid: InfluenceGridResult = {
     cols: 12,
     rows: 8,
@@ -44,10 +41,7 @@ export function createCowballEngine() {
     width: number,
     height: number,
   ): SpatialHashGrid2D {
-    if (
-      Math.abs(lastInfluenceGrid.left - left) > 10 ||
-      Math.abs(lastInfluenceGrid.width - width) > 20
-    ) {
+    if (Math.abs(lastInfluenceGrid.left - left) > 10 || Math.abs(lastInfluenceGrid.width - width) > 20) {
       entityGrid = new SpatialHashGrid2D(
         left - 140,
         top - 120,
@@ -61,84 +55,36 @@ export function createCowballEngine() {
     return entityGrid;
   }
 
-  function queryNearbyEntities(x: number, y: number, radius: number, out?: number[]): number[] {
-    return entityGrid.queryRadius(x, y, radius, out);
-  }
-
-  function applyWorkerInfluence(
-    cells: Float32Array,
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-  ): InfluenceGridResult {
-    if (cells && cells.length === influenceCells.length) {
-      influenceCells.set(cells);
-    }
-    lastInfluenceGrid.left = left;
-    lastInfluenceGrid.top = top;
-    lastInfluenceGrid.width = width;
-    lastInfluenceGrid.height = height;
-    return lastInfluenceGrid;
-  }
-
-  function updateInfluenceSync(
-    entities: readonly GridEntity[],
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-  ): InfluenceGridResult {
-    lastInfluenceGrid = computeInfluenceGrid(
-      entities,
-      left,
-      top,
-      width,
-      height,
-      12,
-      8,
-      influenceCells,
-    );
-    return lastInfluenceGrid;
-  }
-
-  function samplePitchControl(x: number, y: number): number {
-    return sampleInfluenceGrid(lastInfluenceGrid, x, y);
-  }
-
-  function setStadiumSectors(items: SectorBoundsItem[]): FlatbushSectorIndex {
-    sectorIndex = new FlatbushSectorIndex(items);
-    return sectorIndex;
-  }
-
   return {
     version: '62.0',
     math,
-    noise,
     tacticalWorker,
     RingBufferPool,
     SpatialHashGrid2D,
     FlatbushSectorIndex,
     rebuildEntityGrid,
-    queryNearbyEntities,
-    applyWorkerInfluence,
-    updateInfluenceSync,
-    samplePitchControl,
-    setStadiumSectors,
+    queryNearbyEntities: (x: number, y: number, radius: number, out?: number[]) => entityGrid.queryRadius(x, y, radius, out),
+    applyWorkerInfluence(cells: Float32Array, left: number, top: number, width: number, height: number): InfluenceGridResult {
+      if (cells && cells.length === influenceCells.length) influenceCells.set(cells);
+      lastInfluenceGrid.left = left;
+      lastInfluenceGrid.top = top;
+      lastInfluenceGrid.width = width;
+      lastInfluenceGrid.height = height;
+      return lastInfluenceGrid;
+    },
+    updateInfluenceSync(entities: readonly GridEntity[], left: number, top: number, width: number, height: number): InfluenceGridResult {
+      lastInfluenceGrid = computeInfluenceGrid(entities, left, top, width, height, 12, 8, influenceCells);
+      return lastInfluenceGrid;
+    },
+    samplePitchControl: (x: number, y: number) => sampleInfluenceGrid(lastInfluenceGrid, x, y),
+    setStadiumSectors: (items: SectorBoundsItem[]) => (sectorIndex = new FlatbushSectorIndex(items)),
     getSectorIndex: () => sectorIndex,
     evaluateSectorVisibility,
     evaluateSectorsBatch,
-    predictBallTrajectory: (
-      input: BallStateInput,
-      horizonTicks?: number,
-      stepTicks?: number,
-      out?: BallPredictionResult,
-    ) => predictBallTrajectory(input, horizonTicks, stepTicks, out),
-    mountTelemetryChart: (container: HTMLElement): TelemetryChartHandle =>
-      mountTelemetryChart(container),
-    fireConfetti: fireCelebrationConfetti,
+    predictBallTrajectory: (input: BallStateInput, horizonTicks?: number, stepTicks?: number, out?: BallPredictionResult) =>
+      predictBallTrajectory(input, horizonTicks, stepTicks, out),
+    mountTelemetryChart: (container: HTMLElement): TelemetryChartHandle => mountTelemetryChart(container),
   };
 }
 
 export type CowballEngineApi = ReturnType<typeof createCowballEngine>;
-

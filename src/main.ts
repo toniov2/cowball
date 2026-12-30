@@ -26,6 +26,7 @@ import * as lodQualityMod from './core/lod-quality';
 import * as cowRigMod from './core/cow-rig';
 import * as loadingScreensMod from './core/loading-screens';
 import * as gpuProfileMod from './core/gpu-profile';
+import * as proceduralMaterialsMod from './core/procedural-materials';
 
 interface LegacyHook {
   renderer?: { info?: unknown };
@@ -98,7 +99,7 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
     },
   },
   createFixedLoop(stepSec = 1 / 60) {
-    return new FixedStepLoop({ step: stepSec });
+    return new FixedStepLoop({ step: stepSec, maxFrame: 0.08, maxSteps: 3 });
   },
   traits: traitsMod as unknown as Record<string, unknown>,
   settings: settingsMod as unknown as Record<string, unknown>,
@@ -115,6 +116,7 @@ const registry: CowballModulesRegistry & { attachNetHooks: (hooks: NetRuntimeHoo
   cowRig: cowRigMod as unknown as Record<string, unknown>,
   loadingScreens: loadingScreensMod as unknown as Record<string, unknown>,
   gpuProfile: gpuProfileMod as unknown as Record<string, unknown>,
+  proceduralMaterials: proceduralMaterialsMod as unknown as Record<string, unknown>,
   core: null,
   attachCore(api: CoreBridgeApi) {
     coreApi = api;
@@ -210,7 +212,6 @@ const sim = createSimClient();
 async function boot() {
   profiler.getRenderer = () => hook.renderer as { info?: never } | undefined;
   profiler.start();
-  engine.tacticalWorker.init();
   let lang = 'ru';
   try {
     lang = w.CowballTest?.settings().lang ?? 'ru';

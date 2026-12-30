@@ -88,7 +88,7 @@ export class Profiler {
   }
 
   start(): void {
-    if (this.started || this.externalFed) return;
+    if (this.started || this.externalFed || typeof requestAnimationFrame !== 'function') return;
     this.started = true;
     const tick = (now: number) => {
       if (this.externalFed) {

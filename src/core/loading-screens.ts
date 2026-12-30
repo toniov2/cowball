@@ -347,9 +347,8 @@ export interface ShowcaseHeroMotion {
  */
 export function evalShowcaseHeroMotion(elapsedSec: number): ShowcaseHeroMotion {
   const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
-  const hop = Math.abs(Math.sin(t * 4.4)) * 0.14;
   return {
-    heroLift: hop,
+    heroLift: 0,
     heroYawOffset: Math.sin(t * 2.1) * 0.14,
     ballY: 1.06 + Math.abs(Math.sin(t * 3.8 + 0.5)) * 0.42,
     ballSpinY: t * 2.6,

@@ -22,24 +22,35 @@ function minifyGlsl(code) {
   });
 }
 
+const coreDir = path.join(src, 'core');
+const coreFiles = fs
+  .readdirSync(coreDir)
+  .filter(f => f.endsWith('.js'))
+  .sort()
+  .map(f => path.join('core', f));
+
 const ORDER = [
   'cowball-physics.js',
   'cowball-ai.js',
   'cowball-rosters.js',
-  'cowball-v68-gfx.js',
-  'cowball-core.js',
-  'ui-effects.js',
-  'cowball-v44-navigation.js',
-  'cowball-v45-lab.js',
-  'cowball-v49-ceremony.js',
-  'cowball-v50-a11y.js',
+  { group: coreFiles },
 ];
 
 fs.writeFileSync(path.join(out, 'three.min.js'), fs.readFileSync(path.join(src, 'three.min.js'), 'utf8'));
 
 let before = 0;
-const parts = ORDER.map(f => {
-  const raw = fs.readFileSync(path.join(src, f), 'utf8');
+const parts = ORDER.map(entry => {
+  if (typeof entry === 'object' && entry.group) {
+    const joined = entry.group
+      .map(f => {
+        const raw = fs.readFileSync(path.join(src, f), 'utf8');
+        before += Buffer.byteLength(raw, 'utf8');
+        return raw;
+      })
+      .join('\n');
+    return minifyGlsl(joined);
+  }
+  const raw = fs.readFileSync(path.join(src, entry), 'utf8');
   before += Buffer.byteLength(raw, 'utf8');
   return minifyGlsl(raw);
 });

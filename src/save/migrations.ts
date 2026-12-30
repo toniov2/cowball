@@ -57,13 +57,16 @@ export function migrate(raw: unknown): SaveMigrationResult {
   const career = asPlainObj(save.career);
   if (career) {
     const cleanCareer: Record<string, unknown> = { ...career };
-    if ('coins' in cleanCareer || 'budget' in cleanCareer) {
-      if ('coins' in cleanCareer) cleanCareer.coins = clampFiniteInt(cleanCareer.coins, 0, 999_999_999, 0);
-      if ('budget' in cleanCareer) cleanCareer.budget = clampFiniteInt(cleanCareer.budget, 0, 999_999_999, 0);
+    const bounds: ReadonlyArray<readonly [string, number, number, number]> = [
+      ['coins', 0, 999_999_999, 0],
+      ['budget', 0, 999_999_999, 0],
+      ['season', 1, 999, 1],
+      ['week', 0, 200, 0],
+      ['points', 0, 9999, 0],
+    ];
+    for (const [key, lo, hi, fb] of bounds) {
+      if (key in cleanCareer) cleanCareer[key] = clampFiniteInt(cleanCareer[key], lo, hi, fb);
     }
-    if ('season' in cleanCareer) cleanCareer.season = clampFiniteInt(cleanCareer.season, 1, 999, 1);
-    if ('week' in cleanCareer) cleanCareer.week = clampFiniteInt(cleanCareer.week, 0, 200, 0);
-    if ('points' in cleanCareer) cleanCareer.points = clampFiniteInt(cleanCareer.points, 0, 9999, 0);
     save.career = cleanCareer;
   }
 

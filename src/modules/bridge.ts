@@ -118,7 +118,6 @@ export interface CoreBridgeApi {
   getMatchCfg: () => Record<string, unknown> | null;
   getCows: () => Array<Record<string, unknown>>;
   applyEnv: (tod: string, weather: string) => void;
-  applyVisualFilters: () => void;
   renderHome: () => void;
   playReplayCode: (code: string) => boolean;
   getLastReplayCode: () => string;
@@ -149,6 +148,7 @@ export interface CowballModulesRegistry {
   cowRig?: Record<string, unknown>;
   loadingScreens?: Record<string, unknown>;
   gpuProfile?: Record<string, unknown>;
+  proceduralMaterials?: Record<string, unknown>;
   core: CoreBridgeApi | null;
   attachCore: (api: CoreBridgeApi) => void;
   actions: Record<string, (d?: Record<string, unknown>) => unknown>;

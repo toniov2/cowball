@@ -13,23 +13,23 @@
     ['Manuel Neuer', 1]
   ]);
   const byTeam = new Map([
-    ['pl_liv|Mohamed Salah', 11], ['EGY|Mohamed Salah', 10],
-    ['ll_bar|Lamine Yamal', 10], ['ESP|Lamine Yamal', 19],
+    ['EGY|Mohamed Salah', 10],
+    ['ll_bar|Lamine Yamal', 10],
     ['sa_nap|Kevin De Bruyne', 11], ['BEL|Kevin De Bruyne', 7],
-    ['ll_rma|Jude Bellingham', 5], ['ENG|Jude Bellingham', 10],
-    ['pl_mci|Phil Foden', 47], ['ENG|Phil Foden', 20],
+    ['ENG|Jude Bellingham', 10],
+    ['ENG|Phil Foden', 20],
     ['fx_0|Cole Palmer', 10], ['ENG|Cole Palmer', 24],
-    ['sa_mil|Luka Modrić', 14], ['CRO|Luka Modrić', 10],
-    ['pl_mci|Bernardo Silva', 20], ['POR|Bernardo Silva', 10],
+    ['sa_mil|Luka Modrić', 14],
+    ['pl_mci|Bernardo Silva', 20],
     ['pl_mci|Gianluigi Donnarumma', 25], ['ITA|Gianluigi Donnarumma', 1]
   ]);
   function numberFor(name, fallback, teamId, teamCode) {
     const key = String(name || '').trim();
-    const clubKey = String(teamId || '') + '|' + key;
-    const nationKey = String(teamCode || '') + '|' + key;
-    if (byTeam.has(clubKey)) return byTeam.get(clubKey);
-    if (byTeam.has(nationKey)) return byTeam.get(nationKey);
-    return known.has(key) ? known.get(key) : fallback;
+    if (!key) return fallback;
+    const hit = byTeam.get(String(teamId || '') + '|' + key)
+      ?? byTeam.get(String(teamCode || '') + '|' + key)
+      ?? known.get(key);
+    return hit !== undefined ? hit : fallback;
   }
   global.CowballRostersV47 = Object.freeze({ numberFor });
 })(window);

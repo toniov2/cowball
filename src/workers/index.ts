@@ -19,53 +19,33 @@ export function createSimClient(): SimClient {
       const w = new SimWorker();
       w.onmessage = (ev: MessageEvent<SimWorkerResponse>) => {
         const msg = ev.data;
-        if (!msg) return;
-        const job = pending.get(msg.id);
+        const job = msg && pending.get(msg.id);
         if (!job) return;
         pending.delete(msg.id);
-        if (msg.outcome) job.resolve(msg.outcome);
-        else job.resolve(runJob(job.spec));
+        job.resolve(msg.outcome ?? runJob(job.spec));
       };
       w.onerror = () => {
         worker = null;
-        for (const [id, job] of pending.entries()) {
-          pending.delete(id);
-          job.resolve(runJob(job.spec));
-        }
+        pending.forEach((job, id) => { pending.delete(id); job.resolve(runJob(job.spec)); });
       };
-      worker = w;
-      return worker;
-    } catch {
-      return null;
-    }
+      return (worker = w);
+    } catch { return null; }
   };
 
   return {
     simulateMatch(spec?: SimMatchSpec): Promise<SimMatchOutcome> {
       const w = ensureWorker();
-      if (!w) {
-        return Promise.resolve(runJob(spec));
-      }
+      if (!w) return Promise.resolve(runJob(spec));
       return new Promise((resolve) => {
         const id = nextId++;
         pending.set(id, { resolve, spec });
-        try {
-          w.postMessage({ id, spec } as SimWorkerRequest);
-        } catch {
-          pending.delete(id);
-          resolve(runJob(spec));
-        }
+        try { w.postMessage({ id, spec } as SimWorkerRequest); }
+        catch { pending.delete(id); resolve(runJob(spec)); }
       });
     },
     dispose() {
-      if (worker) {
-        try {
-          worker.terminate();
-        } catch {
-          // noop
-        }
-        worker = null;
-      }
+      try { worker?.terminate(); } catch { /* noop */ }
+      worker = null;
       pending.clear();
     },
   };

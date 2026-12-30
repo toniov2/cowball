@@ -23,16 +23,28 @@ function openSaveDb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch {
       resolve(null);
     }
   });
 }
 
+function closeOnce(db: IDBDatabase): () => void {
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    try { db.close(); } catch { /* noop */ }
+  };
+}
+
 export async function writeSnapshot(json: string): Promise<void> {
   const db = await openSaveDb();
   if (!db) return;
+  const close = closeOnce(db);
   await new Promise<void>((resolve) => {
+    const done = () => { close(); resolve(); };
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
@@ -41,23 +53,14 @@ export async function writeSnapshot(json: string): Promise<void> {
       getAllReq.onsuccess = () => {
         const keys = getAllReq.result;
         if (keys.length > MAX_HISTORY) {
-          const toDelete = keys.slice(0, keys.length - MAX_HISTORY);
-          for (const k of toDelete) {
-            store.delete(k);
-          }
+          for (let i = 0; i < keys.length - MAX_HISTORY; i++) store.delete(keys[i]!);
         }
       };
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
+      tx.oncomplete = done;
+      tx.onerror = done;
+      tx.onabort = done;
     } catch {
-      db.close();
-      resolve();
+      done();
     }
   });
 }
@@ -65,24 +68,28 @@ export async function writeSnapshot(json: string): Promise<void> {
 export async function listHistory(): Promise<SaveSnapshot[]> {
   const db = await openSaveDb();
   if (!db) return [];
+  const close = closeOnce(db);
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (list: SaveSnapshot[]) => {
+      if (settled) return;
+      settled = true;
+      close();
+      resolve(list);
+    };
     try {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.getAll();
+      const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
         const list = (Array.isArray(req.result) ? req.result : []) as SaveSnapshot[];
         list.sort((a, b) => b.id - a.id);
-        db.close();
-        resolve(list);
+        finish(list);
       };
-      req.onerror = () => {
-        db.close();
-        resolve([]);
-      };
+      req.onerror = () => finish([]);
+      tx.onerror = () => finish([]);
+      tx.onabort = () => finish([]);
     } catch {
-      db.close();
-      resolve([]);
+      finish([]);
     }
   });
 }

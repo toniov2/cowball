@@ -64,29 +64,87 @@ export function computeCowLodTier(
   if (!Number.isFinite(distSq) || distSq < 0) return tier === 'low' ? 2 : 1;
 
   if (tier === 'low' || auto >= 2) {
-    return distSq > 170 ? 2 : 1;
+    return distSq > 140 ? 2 : 1;
   }
 
   if (tier === 'med' || auto === 1 || isTouch) {
-    if (distSq > 520) return 2;
-    if (distSq > (isTouch ? 185 : 240)) return 1;
+    if (distSq > 400) return 2;
+    if (distSq > (isTouch ? 140 : 180)) return 1;
     return 0;
   }
 
   if (tier === 'high') {
-    if (distSq > 820) return 2;
-    if (distSq > 360) return 1;
+    if (distSq > 640) return 2;
+    if (distSq > 260) return 1;
     return 0;
   }
 
   // ultra desktop
-  if (distSq > 1100) return 2;
-  if (distSq > 480) return 1;
+  if (distSq > 900) return 2;
+  if (distSq > 360) return 1;
   return 0;
 }
 
 function autoPerfTierClamp(v: number): number {
   return Number.isFinite(v) ? clamp(v, 0, 3) : 0;
+}
+
+/**
+ * 2-tier soccer ball LOD selector (0 = 28x22 high detail sphere, 1 = 14x10 far sphere).
+ */
+export function computeBallLodTier(
+  distSq: number,
+  gfxTier: GfxTier | string,
+  autoLodTier = 0,
+  isTouch = false,
+): 0 | 1 {
+  const tier = normalizeGfxTier(gfxTier);
+  const auto = Math.floor(autoPerfTierClamp(autoLodTier));
+  if (!Number.isFinite(distSq) || distSq < 0) return tier === 'low' ? 1 : 0;
+  if (tier === 'low' || auto >= 2) return distSq > 180 ? 1 : 0;
+  if (tier === 'med' || auto === 1 || isTouch) return distSq > 340 ? 1 : 0;
+  return distSq > 540 ? 1 : 0;
+}
+
+export interface CrowdLodState {
+  count: number;
+  showHorns: boolean;
+  showEars: boolean;
+  showMuzzles: boolean;
+  showScarves: boolean;
+}
+
+/**
+ * Dynamic crowd LOD state controlling both visible spectator count and micro-feature visibility
+ * based on camera altitude, distance, quality tier, and auto-perf level.
+ */
+export function computeCrowdLodState(
+  camHeight: number,
+  gfxTier: GfxTier | string,
+  autoLodTier = 0,
+  totalCount = 0,
+  isTouch = false,
+): CrowdLodState {
+  const tier = normalizeGfxTier(gfxTier);
+  const auto = Math.floor(autoPerfTierClamp(autoLodTier));
+  const total = Math.max(0, Math.floor(Number(totalCount) || 0));
+  const h = Number.isFinite(camHeight) ? Math.max(0, camHeight) : 16;
+  let density = 1.0;
+  if (tier === 'low' || auto >= 2) density = 0.55;
+  else if (tier === 'med' || auto === 1 || isTouch) density = h > 22 ? 0.72 : 0.88;
+  else if (h > 25) density = 0.86;
+  const veryFar = h > 24.5;
+  const showEars = tier !== 'low' && auto < 2 && h < 23.5;
+  const showHorns = tier !== 'low' && auto < 2 && !veryFar && !(isTouch && tier === 'med' && h > 16);
+  const showMuzzles = tier !== 'low' && auto < 2 && h < 23.5;
+  const showScarves = auto < 2 && (tier === 'high' || tier === 'ultra' || h < 17) && !veryFar;
+  return {
+    count: Math.min(total, Math.max(0, Math.round(total * density))),
+    showHorns,
+    showEars,
+    showMuzzles,
+    showScarves,
+  };
 }
 
 /**
@@ -106,17 +164,17 @@ export function computeStadiumMaxDetailLevel(
   const dSq = Number.isFinite(distSq) ? Math.max(0, distSq) : 9999;
 
   if (tier === 'low' || auto >= 2) {
-    return dSq < 420 ? 1 : 0;
+    return dSq < 340 ? 1 : 0;
   }
   if (tier === 'med' || auto === 1 || (isTouch && tier === 'high')) {
-    if (dSq < 360) return 3;
-    if (dSq < 820) return 2;
-    if (dSq < 1550) return 1;
+    if (dSq < 300) return 3;
+    if (dSq < 680) return 2;
+    if (dSq < 1250) return 1;
     return 0;
   }
-  if (dSq < 540) return 3;
-  if (dSq < 1150) return 2;
-  if (dSq < 2100) return 1;
+  if (dSq < 460) return 3;
+  if (dSq < 960) return 2;
+  if (dSq < 1750) return 1;
   return 0;
 }
 

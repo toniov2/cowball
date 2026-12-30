@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeBallLodTier,
   computeCowLodTier,
+  computeCrowdLodState,
   computePerformanceBudgets,
   computeStadiumMaxDetailLevel,
   normalizeGfxTier,
@@ -80,5 +82,25 @@ describe('lod-quality', () => {
     assert.equal(lowTier.shadowEnabled, false);
     assert.equal(lowTier.bloomPasses, 0);
     assert.equal(lowTier.grassCount, 0);
+  });
+
+  it('switches ball and crowd LOD tiers cleanly by distance, height, and preset', () => {
+    assert.equal(computeBallLodTier(120, 'high', 0, false), 0);
+    assert.equal(computeBallLodTier(700, 'high', 0, false), 1);
+    assert.equal(computeBallLodTier(220, 'low', 0, false), 1);
+
+    const closeCrowd = computeCrowdLodState(11, 'high', 0, 260, false);
+    assert.equal(closeCrowd.count, 260);
+    assert.equal(closeCrowd.showHorns, true);
+    assert.equal(closeCrowd.showEars, true);
+
+    const highCamCrowd = computeCrowdLodState(26, 'med', 0, 260, false);
+    assert.ok(highCamCrowd.count < 260);
+    assert.equal(highCamCrowd.showHorns, false);
+    assert.equal(highCamCrowd.showMuzzles, false);
+
+    const lowCrowd = computeCrowdLodState(10, 'low', 0, 200, false);
+    assert.equal(lowCrowd.count, 110);
+    assert.equal(lowCrowd.showEars, false);
   });
 });

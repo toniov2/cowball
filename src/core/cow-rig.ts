@@ -84,7 +84,7 @@ export function computeHornRig(side: -1 | 1, big: boolean): HornRigSpec {
   };
 }
 
-export function computeCowMotionDynamics(input: CowDynamicsInput): CowDynamicsOutput {
+export function computeCowMotionDynamics(input: CowDynamicsInput, out?: CowDynamicsOutput): CowDynamicsOutput {
   const spd = Math.max(0, Number.isFinite(input.spd) ? input.spd : 0);
   const runFrac = clamp(spd / 2.6, 0, 1);
   const jump = Math.max(0, Number.isFinite(input.jump) ? input.jump : 0);
@@ -108,28 +108,31 @@ export function computeCowMotionDynamics(input: CowDynamicsInput): CowDynamicsOu
     stretchY -= diveStretch * 0.45;
   }
 
-  if (input.cheer) {
-    const hop = Math.abs(Math.sin(input.clock * 0.24 + input.seedOffset));
-    stretchY += hop * 0.075;
-    stretchXZ -= hop * 0.032;
-  }
-
-  const gkReadyBounce =
-    input.isGk && !input.ragActive && diveT <= 0
-      ? Math.abs(Math.sin(input.clock * 0.17 + input.seedOffset)) * 0.036 * (1 - runFrac * 0.5)
-      : 0;
+  const gkReadyBounce = 0;
 
   const neckReachX =
     runFrac * 0.075 +
     (kick > 0 ? Math.sin(clamp(kick, 0, 1) * Math.PI) * 0.055 : 0) -
     (input.ragActive ? 0.04 : 0);
 
-  const strideLift = Math.abs(Math.sin(input.phase * 2)) * 0.03 * runFrac;
+  const strideLift = 0;
 
+  const sx = clamp(stretchXZ + runFrac * 0.035, 0.84, 1.18);
+  const sy = clamp(stretchY - runFrac * 0.018, 0.85, 1.18);
+  const sz = clamp(stretchXZ, 0.84, 1.16);
+  if (out) {
+    out.scaleX = sx;
+    out.scaleY = sy;
+    out.scaleZ = sz;
+    out.neckReachX = neckReachX;
+    out.strideLift = strideLift;
+    out.gkReadyBounce = gkReadyBounce;
+    return out;
+  }
   return {
-    scaleX: clamp(stretchXZ + runFrac * 0.035, 0.84, 1.18),
-    scaleY: clamp(stretchY - runFrac * 0.018, 0.85, 1.18),
-    scaleZ: clamp(stretchXZ, 0.84, 1.16),
+    scaleX: sx,
+    scaleY: sy,
+    scaleZ: sz,
     neckReachX,
     strideLift,
     gkReadyBounce,

@@ -1,10 +1,4 @@
-import './styles/cowball-fonts.css';
-import './styles/cowball.css';
-import './styles/cowball-v45.css';
-import './styles/cowball-v46.css';
-import './styles/cowball-v47-ui.css';
-import './styles/cowball-v49-ceremony.css';
-import './styles/cowball-v72.css';
+(window as unknown as { __cbModuleLoading?: boolean }).__cbModuleLoading = true;
 import './assets';
 import './legacy/boot';
 import './main.ts';

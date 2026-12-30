@@ -52,9 +52,9 @@ export interface PlayCameraTarget {
 
 // Tuned 5-mode camera presets [height, zDistance]
 export const CAMERA_PRESETS: readonly [number, number][] = [
-  [15.0, 13.6], // 0: TV broadcast
-  [10.4, 9.4],  // 1: Dynamic action
-  [21.8, 8.8],  // 2: Tactical bird's-eye
+  [19.6, 22.8], // 0: TV broadcast (full-pitch framing with BOTH goals comfortably inside frame)
+  [10.8, 10.2], // 1: Dynamic action
+  [23.2, 9.6],  // 2: Tactical bird's-eye
   [3.4, 5.6],   // 3: Pro behind-player
   [14.6, 12.6], // 4: Elevated grandstand gantry (clear of south seats/stewards)
 ];
@@ -65,6 +65,48 @@ function clamp(v: number, lo: number, hi: number): number {
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+export function applyDeadzone(current: number, target: number, deadzone: number): number {
+  const dz = Math.max(0, Number(deadzone) || 0);
+  const delta = target - current;
+  if (Math.abs(delta) <= dz) return current;
+  return target - Math.sign(delta) * dz;
+}
+
+/**
+ * Critically-damped spring smoother (exact, frame-rate independent, zero overshoot, C1 smooth).
+ * Replaces stick-slip deadzone snapping with silky broadcast camera glides.
+ */
+export function stepSmoothAxis(
+  current: number,
+  velocity: number,
+  target: number,
+  smoothTimeSec: number,
+  maxSpeed: number,
+  dtSec: number,
+  out: { value: number; velocity: number },
+): void {
+  const dt = clamp(Number(dtSec) || 0, 0, 0.1);
+  const st = Math.max(0.02, Number(smoothTimeSec) || 0.25);
+  const omega = 2 / st;
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  let change = current - target;
+  const maxChange = Math.max(0.1, Number(maxSpeed) || 100) * st;
+  change = clamp(change, -maxChange, maxChange);
+  const clampedTarget = current - change;
+  const temp = (velocity + omega * change) * dt;
+  const newVel = (velocity - omega * temp) * exp;
+  let newVal = clampedTarget + (change + temp) * exp;
+  // Prevent overshoot past target
+  if ((target - current > 0) === (newVal > target)) {
+    newVal = target;
+    out.velocity = 0;
+  } else {
+    out.velocity = newVel;
+  }
+  out.value = newVal;
 }
 
 /**
@@ -91,9 +133,9 @@ export function computeViewportFraming(input: ViewportFramingInput): ViewportFra
   if (isCompact) {
     const tCompact = clamp((shortSide - 320) / 260, 0, 1);
     if (isPortrait) {
-      mobileDistScale = input.camIdx === 2 ? 0.86 : 0.78;
-      mobileHeightScale = input.camIdx === 2 ? 0.86 : 0.80;
-      fovShift = -2.0;
+      mobileDistScale = input.camIdx === 2 ? 0.86 : input.camIdx === 0 ? 0.84 : 0.78;
+      mobileHeightScale = input.camIdx === 2 ? 0.90 : input.camIdx === 0 ? 0.96 : 0.80;
+      fovShift = input.camIdx === 0 ? clamp((1.0 - aspect) * 28, 6, 16) : -2.0;
     } else {
       // Landscape smartphone: bring broadcast/dynamic/stand cameras noticeably closer
       // and slightly tighten vertical FOV so cows read 50-70% larger in CSS pixels.
@@ -171,25 +213,41 @@ export function computePlayCameraTarget(input: PlayCameraInput): PlayCameraTarge
     };
   }
 
-  const boxPull = clamp((Math.abs(bX) - hx * 0.52) / Math.max(1, hx * 0.48), 0, 1);
-  const baseFollow = camIdx === 1 ? 0.84 : camIdx === 4 ? 0.68 : camIdx === 2 ? 0.44 : 0.62;
-  const follow = framing.isCompact ? clamp(baseFollow * 1.18, 0.45, 0.94) : baseFollow;
-  const baseLim = camIdx === 1 ? 14.8 : camIdx === 4 ? 12.2 : camIdx === 2 ? 10.0 : 11.4;
-  const lim = (framing.isCompact ? baseLim * 1.15 : baseLim) * f;
+  const boxPull = clamp((Math.abs(bX) - hx * 0.56) / Math.max(1, hx * 0.44), 0, 1);
+  const baseFollow = camIdx === 1 ? 0.72 : camIdx === 4 ? 0.60 : camIdx === 2 ? 0.34 : 0.22;
+  const follow = framing.isCompact ? clamp(baseFollow * 1.18, 0.32, 0.88) : baseFollow;
+  const baseLim = camIdx === 1 ? 13.4 : camIdx === 4 ? 11.0 : camIdx === 2 ? 8.2 : 5.2;
+  const lim = (framing.isCompact ? baseLim * 1.12 : baseLim) * f;
 
-  const focusX = input.hasPlayer ? lerp(bX, input.playerX, 0.18) : bX;
-  const tx = clamp((focusX + leadX * 0.48) * follow, -lim, lim);
-  const zoomFactor = 1 - boxPull * (camIdx === 2 ? 0.06 : 0.15);
+  const focusX = input.hasPlayer ? lerp(bX, input.playerX, 0.14) : bX;
+  const leadScale = camIdx === 0 ? 0.10 : 0.22;
+  const tx = clamp((focusX + leadX * leadScale) * follow, -lim, lim);
+  const zoomFactor = 1 - boxPull * (camIdx === 0 ? 0.02 : camIdx === 2 ? 0.05 : 0.10);
 
-  const heightMul = framing.aspectFactor * zoomFactor * hScale * framing.mobileHeightScale * (1 + 0.20 * (f - 1));
-  const distMul = framing.aspectFactor * zoomFactor * dScale * framing.mobileDistScale * f;
+  let heightMul = framing.aspectFactor * zoomFactor * hScale * framing.mobileHeightScale * (1 + 0.16 * (f - 1));
+  let distMul = framing.aspectFactor * zoomFactor * dScale * framing.mobileDistScale * f;
+
+  // Guarantee TV broadcast camera (cam 0) fits BOTH goals horizontally on narrow/4:3/portrait viewports
+  if (camIdx === 0) {
+    const baseDist = Math.hypot(cm[0] * heightMul, cm[1] * distMul + 0.8);
+    const halfTanH = Math.tan((framing.effectiveFov * Math.PI) / 360) * Math.max(0.45, framing.aspect);
+    const neededHalfW = (hx * f + 3.2 * f);
+    const minDistForGoals = neededHalfW / Math.max(0.30, halfTanH);
+    const goalScale = framing.isPortrait
+      ? clamp(minDistForGoals / Math.max(1, baseDist), 1.0, 1.48)
+      : clamp(minDistForGoals / Math.max(1, baseDist), 1.0, 1.38);
+    if (goalScale > 1.001) {
+      heightMul *= framing.isPortrait ? goalScale * 1.12 : goalScale;
+      distMul *= framing.isPortrait ? Math.min(goalScale, 1.24) : goalScale;
+    }
+  }
 
   const py = cm[0] * heightMul;
-  const pz = cm[1] * distMul + 0.8 + (framing.isCompact ? clamp(bZ * 0.22, -2.4, 2.4) : 0);
+  const pz = cm[1] * distMul + 0.8 + (framing.isCompact ? clamp(bZ * 0.14, -1.6, 1.6) : 0);
 
-  const depthTrack = (camIdx === 1 || camIdx === 4 || framing.isCompact) ? 0.30 : 0.22;
-  const lz = clamp(0.2 + bZ * depthTrack + leadZ * 0.18, -3.8 * f, 4.2 * f);
-  const lx = tx * (camIdx === 4 ? 0.92 : 0.90) + leadX * 0.24;
+  const depthTrack = (camIdx === 1 || camIdx === 4 || framing.isCompact) ? 0.22 : camIdx === 0 ? 0.08 : 0.14;
+  const lz = clamp(0.15 + bZ * depthTrack + leadZ * 0.05, -3.2 * f, 3.4 * f);
+  const lx = tx * (camIdx === 0 ? 0.82 : camIdx === 4 ? 0.94 : 0.92) + leadX * (camIdx === 0 ? 0.05 : 0.10);
 
   return {
     px: tx,
