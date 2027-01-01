@@ -26,8 +26,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Выход на поле',
     skipLabel: 'Пропустить',
-    editionLabel: 'MATCHDAY 3D EDITION',
-    introTagline: 'ГЛАВНЫЙ СТАДИОН · ЗВЕЗДА КЛУБА · КИКОФФ 27',
+    editionLabel: 'СЕЗОН 27',
+    introTagline: 'Арена готова к матчу',
     kickoffReadyLabel: 'Дуэль капитанов на центре поля',
   },
   en: {
@@ -35,7 +35,7 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
       'Initializing 3D engine',
       'Building pitch and stands',
       'Lighting stadium & squads',
-      'Preparing Matchday Hub',
+      'Preparing Hub',
     ],
     tips: [
       'Hold SHOOT for power or tap quickly for a driven low shot.',
@@ -45,8 +45,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Tunnel Walkout',
     skipLabel: 'Skip',
-    editionLabel: 'MATCHDAY 3D EDITION',
-    introTagline: 'STADIUM SPOTLIGHT · CLUB HERO · KICKOFF 27',
+    editionLabel: 'SEASON 27',
+    introTagline: 'The arena is ready for kickoff',
     kickoffReadyLabel: 'Captains Faceoff at Kickoff',
   },
   fr: {
@@ -54,7 +54,7 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
       'Initialisation du moteur 3D',
       'Construction du stade',
       'Éclairage et équipes',
-      'Préparation du Matchday Hub',
+      'Préparation du menu',
     ],
     tips: [
       'Maintenez TIR pour la puissance ou appuyez brièvement pour une frappe rasante.',
@@ -64,8 +64,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Entrée des équipes',
     skipLabel: 'Passer',
-    editionLabel: 'ÉDITION MATCHDAY 3D',
-    introTagline: 'PROJECTIONS 3D · CAPITAINE · COUP D’ENVOI 27',
+    editionLabel: 'SAISON 27',
+    introTagline: 'L’arène est prête pour le coup d’envoi',
     kickoffReadyLabel: 'Face-à-face des capitaines',
   },
   es: {
@@ -73,7 +73,7 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
       'Iniciando motor 3D',
       'Construyendo estadio y césped',
       'Iluminación y plantillas',
-      'Preparando Matchday Hub',
+      'Preparando menú',
     ],
     tips: [
       'Mantén TIRO para potencia o pulsa rápido para disparo raso.',
@@ -83,8 +83,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Salida al campo',
     skipLabel: 'Saltar',
-    editionLabel: 'EDICIÓN MATCHDAY 3D',
-    introTagline: 'ESTADIO EN 3D · HÉROE DEL CLUB · SAQUE 27',
+    editionLabel: 'TEMPORADA 27',
+    introTagline: 'El estadio está listo para el inicio',
     kickoffReadyLabel: 'Duelo de capitanes en el centro',
   },
   tr: {
@@ -92,7 +92,7 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
       '3D motoru başlatılıyor',
       'Stadyum ve çim hazırlanıyor',
       'Işıklar ve kadrolar kuruluyor',
-      'Matchday Hub hazırlanıyor',
+      'Menü hazırlanıyor',
     ],
     tips: [
       'Güçlü vuruş için ŞUT tuşuna basılı tutun veya yerden şut için kısa dokunun.',
@@ -102,8 +102,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Sahaya Çıkış',
     skipLabel: 'Geç',
-    editionLabel: 'MATCHDAY 3D SÜRÜMÜ',
-    introTagline: '3D STADYUM · KULÜP YILDIZI · KICKOFF 27',
+    editionLabel: 'SEZON 27',
+    introTagline: 'Arena başlama vuruşuna hazır',
     kickoffReadyLabel: 'Kaptanlar Yüz Yüze',
   },
   az: {
@@ -111,7 +111,7 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
       '3D mühərriki işə salınır',
       'Stadion və qazon qurulur',
       'İşıqlandırma və heyətlər',
-      'Matchday Hub hazırlanır',
+      'Menyu hazırlanır',
     ],
     tips: [
       'Güclü zərbə üçün VUR düyməsini saxlayın, yerüstü zərbə üçün qısa toxunun.',
@@ -121,8 +121,8 @@ const COPY_BY_LOCALE: Record<SupportedLocale, BootStageCopy> = {
     ],
     matchLoadingPrefix: 'Meydana çıxış',
     skipLabel: 'Keç',
-    editionLabel: 'MATCHDAY 3D BURAXILIŞI',
-    introTagline: '3D STADİON · KLUB ULDUZU · START 27',
+    editionLabel: 'MÖVSÜM 27',
+    introTagline: 'Arena başlanğıca hazırdır',
     kickoffReadyLabel: 'Kapitanların mərkəz dueli',
   },
 };

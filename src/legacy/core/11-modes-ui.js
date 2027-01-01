@@ -345,11 +345,63 @@ function endPens() {
 const SCREENS = ['home', 'tours', 'teams', 'hub', 'settings', 'author', 'ward', 'ut', 'help', 'tut', 'pause', 'end', 'net'];
 let screen = 'home', setReturn = 'home', teamFlow = null, comp = null, hubTab = 0, pendingCfg = null, endCtx = null, teamCategory = 'fictional';
 let screenAnimTimer = 0;
-function setScreen(name) { _opaqueMenuRendered = false; screen = name; if (screenAnimTimer) { clearTimeout(screenAnimTimer); screenAnimTimer = 0; } }
+function setScreen(name) {
+  _opaqueMenuRendered = false;
+  const previous = screen; screen = name;
+  if (screenAnimTimer) { clearTimeout(screenAnimTimer); screenAnimTimer = 0; }
+  if (!name) {
+    SCREENS.forEach(s => { const el = $('sc-' + s); if (el) { el.classList.add('hide'); el.classList.remove('menu-enter', 'menu-exit', 'cb-interacted'); el.setAttribute('aria-hidden', 'true'); } });
+    return;
+  }
+  SCREENS.forEach(s => {
+    const el = $('sc-' + s);
+    if (!el) return;
+    if (s === name) {
+      el.classList.remove('hide', 'menu-exit', 'menu-enter', 'cb-interacted');
+      el.setAttribute('aria-hidden', 'false');
+      void el.offsetWidth;
+      el.classList.add('menu-enter');
+    } else {
+      el.classList.add('hide'); el.classList.remove('menu-enter', 'menu-exit', 'cb-interacted');
+      el.setAttribute('aria-hidden', 'true');
+    }
+  });
+}
 function show(name) { setScreen(name); applyUIState(); syncMusic(); }
-function setTheme() {}
-function syncMusic() {}
-function applyUIState() {}
+function setTheme(cls) {
+  const cl = document.documentElement.classList;
+  cl.remove('th-ucl', 'th-world', 'th-cup', 'th-league');
+  if (cls) cl.add(cls);
+  document.documentElement.dataset.comp = cls || '';
+}
+function syncMusic() {
+  if (state === 'menu') Audio_.music.play(screen === 'hub' || screen === 'tours' || screen === 'teams' ? 'tour' : 'menu');
+  else if (state === 'ready' && introFull) Audio_.music.play('match');
+  else Audio_.music.stop();
+  if (screen === 'home') updateMusicBarV72();
+}
+function applyUIState() {
+  if (state === 'paused' && !['settings', 'help', 'author'].includes(screen)) setScreen('pause');
+  else if (state !== 'paused' && screen === 'pause') setScreen(null);
+  if ((state === 'play' || state === 'ready' || state === 'goal' || state === 'replay' || state === 'pens' || state === 'outro') && screen && screen !== 'tut') setScreen(null);
+  const overlayScreen = !!(screen && screen !== 'pause');
+  const _mlElV86 = document.getElementById('cbMatchLoadV86');
+  const showcaseOverlayV86 = !!((typeof cbShowcase3DV87 !== 'undefined' && cbShowcase3DV87 && cbShowcase3DV87.active) || (_mlElV86 && !_mlElV86.classList.contains('is-exit')));
+  const inGame = !overlayScreen && !showcaseOverlayV86 && ['ready', 'play', 'goal', 'replay', 'paused', 'end', 'outro', 'rule'].indexOf(state) >= 0;
+  if ($('hud')) $('hud').classList.toggle('hide', !inGame);
+  if ($('penhud')) $('penhud').classList.toggle('hide', overlayScreen || showcaseOverlayV86 || state !== 'pens');
+  if ($('penui')) $('penui').classList.toggle('hide', overlayScreen || showcaseOverlayV86 || state !== 'pens');
+  if ($('tbtns')) $('tbtns').classList.toggle('hide', overlayScreen || showcaseOverlayV86 || !(touchUIOn() && ['play', 'ready', 'goal', 'pens', 'rule'].indexOf(state) >= 0 && !(state === 'ready' && introFull)));
+  if ($('bCross')) $('bCross').disabled = !settings.crossEnabled;
+  if ($('skipTag')) $('skipTag').classList.toggle('hide', overlayScreen || showcaseOverlayV86 || !((state === 'ready' && introFull) || state === 'outro'));
+  if ($('replayTag')) $('replayTag').classList.toggle('hide', overlayScreen || showcaseOverlayV86 || state !== 'replay');
+  const cinemaOn = !overlayScreen && !showcaseOverlayV86 && ((state === 'ready' && introFull) || state === 'goal' || state === 'replay' || state === 'outro' || (state === 'pens' && pens.phase === 'intro'));
+  if ($('cbCinema')) $('cbCinema').classList.toggle('hide', !cinemaOn);
+  if ($('fps')) $('fps').classList.toggle('hide', !settings.showFps);
+  if (state === 'paused') renderPauseWeatherBtnV70();
+  if (state !== 'play' && $('hint')) $('hint').style.display = 'none';
+  if ($('rot')) $('rot').style.display = (window.innerHeight > window.innerWidth * 1.1 && state !== 'menu' && !overlayScreen) ? 'block' : 'none';
+}
 function enterMenuScene() {
   _opaqueMenuRendered = false;
   clearFx(); const _b = $('banner'); if (_b) _b.innerHTML = ''; setCenter(''); const _cm = $('commentary'); if (_cm) _cm.classList.remove('on'); const _rt = $('replayTag'); if (_rt) _rt.classList.add('hide');
@@ -411,7 +463,7 @@ function renderHomeWinsBarV72() {
   const wEl = $('wins');
   if (!wEl) return;
   const cups = Math.max(settings.trophies.length, settings.trophyCabinet.length);
-  wEl.innerHTML = `<span class="fc27-stat"><em>Побед</em><b>${settings.wins}</b></span><span class="fc27-stat"><em>Матчей</em><b>${settings.played}</b></span><span class="fc27-stat"><em>Голов</em><b>${settings.goals}</b></span><span class="fc27-stat"><em>Кубков</em><b>${cups}</b></span>`;
+  wEl.innerHTML = `<span class="fc27-stat"><b>${settings.wins}</b><em>побед</em></span><span class="fc27-dot" aria-hidden="true">·</span><span class="fc27-stat"><b>${settings.played}</b><em>матчей</em></span><span class="fc27-dot" aria-hidden="true">·</span><span class="fc27-stat"><b>${settings.goals}</b><em>голов</em></span><span class="fc27-dot" aria-hidden="true">·</span><span class="fc27-stat"><b>${cups}</b><em>кубков</em></span>`;
 }
 function renderHome() {
   const saved = settings.comp && !settings.comp.done;
@@ -471,7 +523,7 @@ function renderHome() {
     { cat: 'career', a: 'career', title: 'Карьера', sub: 'Сезоны и титулы' },
     { cat: 'career', a: 'challenges', title: 'Испытания', sub: 'Сценарии и звёзды' },
     { cat: 'career', a: 'openCustomTour', title: 'Свой турнир', sub: 'До 16 команд и 2 матча' },
-    { cat: 'club', a: 'openClubCreator', title: 'Создать клуб', sub: 'Эмблема, цвета и стадио' },
+    { cat: 'club', a: 'openClubCreator', title: 'Создать клуб', sub: 'Эмблема, цвета и арена' },
     { cat: 'club', a: 'clubHub', title: 'Клуб и профиль', sub: 'Трофеи, форма и рекорды' },
     { cat: 'club', a: 'net', title: 'Игра по сети', sub: 'Онлайн-матч и рейтинг' },
     { cat: 'club', a: 'replayShareGoal', title: 'Повторы', sub: 'Код CBREP1 и загрузка' },

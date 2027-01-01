@@ -171,8 +171,24 @@ function assignNames() {
       ? window.CowballRostersV47.numberFor(c.pname, fallback, c.tdef && c.tdef.id, c.tdef && c.tdef.code) : fallback;
   });
 }
-let pNameLast = '', pNameStamLast = -1, pNameStamTierLast = '';
-function updatePName() {}
+let pNameLast = '', pNameStamLast = -1, pNameStamTierLast = '', vigOn = true;
+function updatePName() {
+  const vOn = effParts() > 0; if (vOn !== vigOn) { vigOn = vOn; const vig = _uiElV57('vig'); if (vig) vig.style.display = vOn ? '' : 'none'; }
+  const el = _uiElV57('pName'), p = players[0], c = p && p.cow;
+  const active = !!(c && c.pname && (state === 'play' || state === 'goal'));
+  const tr = active ? _traitOfV72(c) : null;
+  const key = active ? (`${c.num}|${c.pname}|${tr ? tr.id : ''}`) : '';
+  if (el && key !== pNameLast) {
+    pNameLast = key;
+    if (!active) { el.textContent = ''; el.classList.add('hide'); }
+    else {
+      const trApi = window.CowballModules && window.CowballModules.traits;
+      const badge = (tr && trApi && typeof trApi.traitBadgeHtml === 'function') ? ' ' + trApi.traitBadgeHtml(tr) : '';
+      el.innerHTML = cbEsc('#' + c.num + ' ' + c.pname) + badge;
+      el.classList.remove('hide');
+    }
+  }
+}
 // ===== Экран тактики перед матчем =====
 function startMatch(cfg) {
   const netMod = window.CowballModules?.net;
@@ -209,8 +225,6 @@ const koStars = t => { const o = Math.max(1, Math.min(5, Math.round((t.spd + t.p
 function showTactics(cfg) {
   const old = document.getElementById('tacOv');
   if (old) old.remove();
-  if (typeof startMatchNow === 'function') startMatchNow(Object.assign({}, matchCfg, cfg, { skipIntro: true }));
-  return;
   const c = Object.assign({}, matchCfg, cfg);
   let tab = 0, an = true;
   const forms = () => (c.size === 11 ? FORMS11 : c.size === 5 ? FORMS5 : null);

@@ -352,7 +352,17 @@ function stepRestart(dt){
   r.action=null;ruleModalState=null;restartStateV17=null;cows.forEach(q=>{q.wait=Math.max(q.wait||0,4);delete q.restartHomeV17;});setState('play');say('pass');
 }
 const _applyUIStateV17=applyUIState;
-applyUIState = function() {};
+applyUIState = function () {
+  _applyUIStateV17();
+  if (state === 'rule' && restartStateV17) {
+    if (screen) setScreen(null);
+    if ($('hud')) $('hud').classList.remove('hide');
+    if ($('tbtns')) $('tbtns').classList.toggle('hide', !touchUIOn());
+    if ($('skipTag')) $('skipTag').classList.add('hide');
+    if ($('replayTag')) $('replayTag').classList.add('hide');
+    if ($('fps')) $('fps').classList.toggle('hide', !settings.showFps);
+  }
+};
 // Tap anywhere during a restart to skip the slow walk-in; the ball still waits for the player's pass/shot input.
 document.addEventListener('pointerdown',function(e){if(state==='rule'&&restartStateV17){if(e.target&&e.target.closest&&e.target.closest('button,[data-a],.tbtn,#hud'))return;restartStateV17.skipWalk=true;}},{passive:true});
 
@@ -557,10 +567,25 @@ if (v21access && !v21access.items.some(x => x.k === 'commentaryVoiceV21')) {
   v21access.items.push({ k: 'commentaryVoiceV21', label: 'Голосовой комментатор', opts: onoff });
 }
 
+const v21style = document.createElement('style');
+v21style.textContent = `#v21FullWrap{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:1200;display:flex;flex-direction:column;align-items:flex-end;gap:5px;pointer-events:none}#v21Full{pointer-events:auto;min-width:42px;min-height:42px;padding:7px 11px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:#181b22;color:#f8fafc;font:700 16px var(--f);box-shadow:0 6px 18px rgba(0,0,0,.45)}#v21HomeHint{display:none;max-width:210px;background:#181b22;border:1px solid rgba(255,255,255,.14);padding:6px 9px;border-radius:8px;font-size:11px;line-height:1.25;pointer-events:none;text-align:right}#v21Radar{position:fixed;z-index:5;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:clamp(116px,18vw,180px);height:auto;aspect-ratio:16/9;top:calc(max(10px,env(safe-area-inset-top)) + 62px);bottom:auto;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:#111318e6;opacity:.88;pointer-events:none;display:none}#v21Controls{position:fixed;inset:0;z-index:65;pointer-events:none;display:none}#v21Controls .v21side{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));width:48%;display:flex;gap:5px;pointer-events:none}#v21Controls .v21side.left{left:max(8px,env(safe-area-inset-left));justify-content:flex-start}#v21Controls .v21side.right{right:max(8px,env(safe-area-inset-right));justify-content:flex-end}#v21Controls .v21action{pointer-events:auto;touch-action:none;min-width:clamp(40px,8vw,60px);min-height:clamp(42px,8vw,60px);border-radius:50%;border:1px solid rgba(255,255,255,.35);background:#181b22e0;color:white;font:800 clamp(10px,2vw,14px) var(--f);box-shadow:0 4px 12px rgba(0,0,0,.45)}#v21Joy{position:fixed;z-index:64;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(24,27,34,.35);display:none;pointer-events:none}#v21Joy:after{content:'';position:absolute;width:40px;height:40px;left:33px;top:33px;border-radius:50%;background:rgba(34,197,94,.7)}html[data-access=large] #v21Full{font-size:19px;min-height:52px}@media(orientation:landscape) and (max-height:500px){#v21Controls .v21side{bottom:5px}#v21Controls .v21action{min-width:38px;min-height:38px}}`;
+document.head.appendChild(v21style);
 const v21wrap = document.createElement('div');
+v21wrap.id = 'v21FullWrap';
+v21wrap.innerHTML = '<button id="v21Full" aria-label="На весь экран">⛶</button><div id="v21HomeHint" aria-hidden="true"></div>';
+document.body.appendChild(v21wrap);
 const v21radar = document.createElement('canvas');
+v21radar.id = 'v21Radar';
+v21radar.width = 320;
+v21radar.height = 180;
+document.body.appendChild(v21radar);
 const v21controls = document.createElement('div');
+v21controls.id = 'v21Controls';
+v21controls.innerHTML = '<div class="v21side left"><button class="v21action" data-v21action="left-switch">СМЕНА</button><button class="v21action" data-v21action="left-pass">ПАС</button><button class="v21action" data-v21action="left-kick">УДАР</button><button class="v21action" data-v21action="left-sprint">РЫВОК</button></div><div class="v21side right"><button class="v21action" data-v21action="right-sprint">РЫВОК</button><button class="v21action" data-v21action="right-kick">УДАР</button><button class="v21action" data-v21action="right-pass">ПАС</button><button class="v21action" data-v21action="right-switch">СМЕНА</button></div>';
+document.body.appendChild(v21controls);
 const v21joy = document.createElement('div');
+v21joy.id = 'v21Joy';
+document.body.appendChild(v21joy);
 
 let v21Fullscreen = false;
 const v21JoyState = {
@@ -618,6 +643,11 @@ const _v21FullBtn = $('v21Full');
 if (_v21FullBtn) _v21FullBtn.addEventListener('click', v21FullscreenToggle);
 ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, v21FsState));
 window.addEventListener('resize', () => { v21Resize(); v21FsState(); });
+if (!v21FsApi()) {
+  if (_v21FullBtn) _v21FullBtn.style.display = 'none';
+  const hh = $('v21HomeHint');
+  if (hh) { hh.style.display = 'none'; hh.textContent = 'На iPhone/iPad Safari полного экрана для страницы нет. Добавьте игру на экран «Домой».'; }
+}
 
 const _v21UiCache = {};
 function _v21SetCachedFlag(key, val, apply) {
@@ -627,8 +657,108 @@ function _v21SetCachedFlag(key, val, apply) {
   }
 }
 
-function v21SetControlVisibility() {}
-function v21DrawRadar() {}
+function v21SetControlVisibility() {
+  const restartActive = state === 'rule' && !!restartStateV17 && !!ruleModalState;
+  const gameplayState = ['ready', 'play', 'goal', 'pens'].includes(state);
+  const touchOn = touchUIOn();
+  const active = !!(settings.localTouchV21 && matchCfg && matchCfg.versus && (gameplayState || restartActive) && !(state === 'ready' && introFull) && touchOn);
+  const legacyControlsAllowed = touchOn && (gameplayState || restartActive) && !(state === 'ready' && introFull);
+  const simplified = !!(settings.oneButtonV21 && matchCfg && !matchCfg.versus && touchOn && ['ready', 'play', 'goal'].includes(state));
+  const radarOn = !!(settings.minimapV21 && !settings.powerSave && (['play', 'goal'].includes(state) || (state === 'ready' && !introFull)));
+  const overlayScreen = !!(screen && screen !== 'pause');
+  const fsVisible = state === 'menu' ? screen === 'home' : (!overlayScreen && (['ready', 'play', 'goal', 'replay', 'paused', 'end', 'outro', 'pens'].includes(state) || restartActive));
+  const fsRight = state === 'menu' ? 'max(12px,env(safe-area-inset-right))' : 'max(68px,env(safe-area-inset-right))';
+  _v21SetCachedFlag('active', active, v => { v21controls.style.display = v ? 'block' : 'none'; });
+  const hideTbtns = active || !legacyControlsAllowed;
+  _v21SetCachedFlag('hideTbtns', hideTbtns, v => { const tb = $('tbtns'); if (tb) tb.classList.toggle('hide', v); });
+  _v21SetCachedFlag('simplified', simplified, v => {
+    ['bPass', 'bSprint', 'bSwitch', 'bCross'].forEach(id => { const el = $(id); if (el) el.style.display = v ? 'none' : ''; });
+    if (v && $('jbase')) $('jbase').style.display = 'none';
+  });
+  _v21SetCachedFlag('radarOn', radarOn, v => { v21radar.style.display = v ? 'block' : 'none'; });
+  const hideMh = state !== 'play';
+  _v21SetCachedFlag('hideMateHint', hideMh, v => { const mh = _uiElV57('mateHintV56'); if (mh && v) mh.classList.add('hide'); });
+  _v21SetCachedFlag('fsVisible', fsVisible, v => { v21wrap.style.display = v ? 'flex' : 'none'; });
+  _v21SetCachedFlag('fsRight', fsRight, v => { v21wrap.style.right = v; });
+}
+
+const _radarWpV57 = new THREE.Vector3();
+let _radarBgV63 = null, _radarBgW63 = 0, _radarBgH63 = 0;
+function v21DrawRadar(now) {
+  if (now - v21RadarLast < 75) return;
+  v21RadarLast = now;
+  if (!_v21UiCache.radarOn || !v21radar.getContext) {
+    if (!_v21UiCache.hideMateHint) {
+      _v21UiCache.hideMateHint = true;
+      const mh = _uiElV57('mateHintV56');
+      if (mh) mh.classList.add('hide');
+    }
+    return;
+  }
+  const c = v21radar.getContext('2d');
+  if (!c) return;
+  const w = v21radar.width, h = v21radar.height;
+  if (!_radarBgV63 || _radarBgW63 !== w || _radarBgH63 !== h) {
+    _radarBgW63 = w; _radarBgH63 = h;
+    _radarBgV63 = document.createElement('canvas');
+    _radarBgV63.width = w; _radarBgV63.height = h;
+    const bg = _radarBgV63.getContext('2d');
+    bg.fillStyle = 'rgba(15,52,33,.92)'; bg.fillRect(0, 0, w, h);
+    bg.strokeStyle = '#ffffff99'; bg.lineWidth = 1.8; bg.strokeRect(7, 7, w - 14, h - 14);
+    const bw = (w - 14) * 0.16, bh = (h - 14) * 0.48;
+    bg.strokeRect(7, h / 2 - bh / 2, bw, bh);
+    bg.strokeRect(w - 7 - bw, h / 2 - bh / 2, bw, bh);
+    bg.beginPath(); bg.moveTo(w / 2, 7); bg.lineTo(w / 2, h - 7); bg.stroke();
+    bg.beginPath(); bg.arc(w / 2, h / 2, h * 0.17, 0, Math.PI * 2); bg.stroke();
+  }
+  c.clearRect(0, 0, w, h);
+  c.drawImage(_radarBgV63, 0, 0);
+  const px = x => 7 + clamp((x - FX) / Math.max(1, FW), 0, 1) * (w - 14);
+  const py = y => 7 + clamp((y - FY) / Math.max(1, FH), 0, 1) * (h - 14);
+  const cb = (x, y, col, r) => { c.fillStyle = col; c.beginPath(); c.arc(px(x), py(y), r, 0, Math.PI * 2); c.fill(); };
+  const activeCow = players && players[0] && players[0].cow;
+  let passMate = null, openMate = null, bestPassDistSq = Infinity, bestOpenScore = -Infinity;
+  const col0 = settings.accessProfile === 'colorblind' ? '#56b4e9' : '#39b7ff';
+  const col1 = settings.accessProfile === 'colorblind' ? '#e69f00' : '#ff9b37';
+  if (cows && cows.length) {
+    for (let i = 0; i < cows.length; i++) {
+      const q = cows[i];
+      if (!q.g || !q.g.visible || q.dismissed) continue;
+      if (q.team === 0 && q !== activeCow && q.role !== 'gk') {
+        const dx = q.x - ball.x, dy = q.y - ball.y, dsq = dx * dx + dy * dy;
+        if (dsq < bestPassDistSq) { bestPassDistSq = dsq; passMate = q; }
+        const oScore = q.x - Math.sqrt(dsq) * 0.25;
+        if (oScore > bestOpenScore) { bestOpenScore = oScore; openMate = q; }
+      }
+    }
+    if (!openMate) openMate = passMate;
+    for (let i = 0; i < cows.length; i++) {
+      const q = cows[i];
+      if (!q.g || !q.g.visible || q.dismissed) continue;
+      cb(q.x, q.y, q.team === 0 ? col0 : col1, q === activeCow ? 4.5 : 3.5);
+      if (q === activeCow) { c.strokeStyle = '#22c55e'; c.lineWidth = 2; c.beginPath(); c.arc(px(q.x), py(q.y), 7.5, 0, Math.PI * 2); c.stroke(); }
+      else if (q === passMate) { c.strokeStyle = '#f6ff69'; c.lineWidth = 1.8; c.beginPath(); c.arc(px(q.x), py(q.y), 6.5, 0, Math.PI * 2); c.stroke(); }
+    }
+  }
+  cb(ball.x, ball.y, '#ffffff', 4.5);
+  let mh = _uiElV57('mateHintV56');
+  if (!mh) { mh = document.createElement('div'); mh.id = 'mateHintV56'; mh.className = 'hide'; document.body.appendChild(mh); }
+  if (state === 'play' && openMate && activeCow && ball.carrier === activeCow && camera) {
+    const wp = _radarWpV57.set(wx(openMate.x), 1.2, wz(openMate.y)).project(camera);
+    if (Math.abs(wp.x) > 0.96 || Math.abs(wp.y) > 0.94 || wp.z > 1) {
+      const dir = wp.x >= 0 ? '→' : '←';
+      mh.textContent = `${dir} Партнёр #${openMate.num || ''} открыт`;
+      mh.classList.remove('hide');
+      _v21UiCache.hideMateHint = false;
+    } else if (!_v21UiCache.hideMateHint) {
+      mh.classList.add('hide');
+      _v21UiCache.hideMateHint = true;
+    }
+  } else if (!_v21UiCache.hideMateHint) {
+    mh.classList.add('hide');
+    _v21UiCache.hideMateHint = true;
+  }
+}
 
 function v21SafeProfile() {
   const d = DEF.playerProfileV21 || {};

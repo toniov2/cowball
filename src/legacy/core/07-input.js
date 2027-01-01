@@ -90,8 +90,82 @@ function syncControlsEditorV80() {
   setVal('#ceAllSizeV80', String(allPct), true);
   setVal('#ceAllSizeValV80', allPct + '%', false);
 }
-function openTouchControlEditorV46() {}
-function closeTouchControlEditorV46() {}
+function openTouchControlEditorV46() {
+  if (controlsEditorV46) return;
+  if (!settings.controlsLayoutV46) settings.controlsLayoutV46 = {};
+  const root = document.createElement('div');
+  root.id = 'controlsEditorV46';
+  root.innerHTML = '<div class="controlsEditorBarV46"><div><b>Настройка экранных кнопок</b><small>Выбери кнопку для размера или перетащи в удобное место.</small></div><div class="controlsEditorSizesV80"><span id="ceBtnNameV80">Удар</span><label>Кнопка <input type="range" id="ceSelfSizeV80" min="65" max="145" value="100"><b id="ceSelfSizeValV80">100%</b></label><label>Все <input type="range" id="ceAllSizeV80" min="65" max="145" value="100"><b id="ceAllSizeValV80">100%</b></label><button class="mi" data-a="controlsLayoutSwapV80" title="Поменять Удар и Пас">⇄ Удар/Пас</button><button class="mi" data-a="controlsLayoutMirrorV80" title="Отзеркалить раскладку">⇆ Зеркало</button></div><button class="mi" data-a="controlsLayoutResetV46">Сбросить</button><button class="mi pri" data-a="controlsLayoutCloseV46">Готово</button></div>';
+  document.body.appendChild(root);
+  controlsEditorV46 = { root, handlers: [] };
+  document.documentElement.classList.add('controls-editor-open');
+  const group = $('tbtns');
+  if (group) { group.classList.remove('hide'); group.classList.add('layout-edit'); }
+  TOUCH_CONTROL_IDS_V46.forEach(id => { const el = $(id); if (el) el.style.display = ''; });
+  applyTouchControlPositionsV46();
+  syncControlsEditorV80();
+  const selfSlider = root.querySelector('#ceSelfSizeV80');
+  const allSlider = root.querySelector('#ceAllSizeV80');
+  if (selfSlider) {
+    selfSlider.addEventListener('input', () => {
+      const id = TOUCH_CONTROL_IDS_V46.includes(controlsSelectedV80) ? controlsSelectedV80 : 'bKick';
+      settings.btnSizesV80[id] = clamp(Number(selfSlider.value) || 100, 65, 145);
+      applyControlsLayout();
+      syncControlsEditorV80();
+      save();
+    });
+  }
+  if (allSlider) {
+    allSlider.addEventListener('input', () => {
+      settings.btn = clamp(Number(allSlider.value) || 100, 65, 145);
+      applyControlsLayout();
+      syncControlsEditorV80();
+      save();
+    });
+  }
+  const onDown = (el, e) => {
+    if (!controlsEditorV46 || e.button > 0) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    controlsSelectedV80 = el.id;
+    syncControlsEditorV80();
+    const r = el.getBoundingClientRect();
+    controlsDragV46 = { id: el.id, pointerId: e.pointerId, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2) };
+    try { el.setPointerCapture(e.pointerId); } catch (_) { window.__cbLog && window.__cbLog(_); }
+  };
+  const onMove = e => {
+    if (!controlsDragV46 || e.pointerId !== controlsDragV46.pointerId) return;
+    e.preventDefault();
+    const id = controlsDragV46.id;
+    settings.controlsLayoutV46[id] = {
+      x: clamp((e.clientX - controlsDragV46.dx) / Math.max(1, innerWidth) * 100, 5, 95),
+      y: clamp((e.clientY - controlsDragV46.dy) / Math.max(1, innerHeight) * 100, 12, 88)
+    };
+    applyTouchControlPositionsV46();
+  };
+  const onUp = e => {
+    if (!controlsDragV46 || e.pointerId !== controlsDragV46.pointerId) return;
+    controlsDragV46 = null; save();
+  };
+  TOUCH_CONTROL_IDS_V46.forEach(id => {
+    const el = $(id); if (!el) return;
+    const fn = e => onDown(el, e);
+    el.addEventListener('pointerdown', fn, true);
+    controlsEditorV46.handlers.push(() => el.removeEventListener('pointerdown', fn, true));
+  });
+  window.addEventListener('pointermove', onMove, true); window.addEventListener('pointerup', onUp, true); window.addEventListener('pointercancel', onUp, true);
+  controlsEditorV46.handlers.push(() => window.removeEventListener('pointermove', onMove, true), () => window.removeEventListener('pointerup', onUp, true), () => window.removeEventListener('pointercancel', onUp, true));
+}
+function closeTouchControlEditorV46() {
+  if (!controlsEditorV46) return;
+  controlsEditorV46.handlers.forEach(fn => fn()); controlsEditorV46.root.remove();
+  controlsEditorV46 = null; controlsDragV46 = null;
+  document.documentElement.classList.remove('controls-editor-open');
+  TOUCH_CONTROL_IDS_V46.forEach(id => { const el = $(id); if (el) el.classList.remove('is-selected'); });
+  const group = $('tbtns');
+  if (group) { group.classList.remove('layout-edit'); group.classList.add('hide'); }
+  applyTouchControlPositionsV46();
+  if (typeof v21SetControlVisibility === 'function') v21SetControlVisibility();
+}
 function resetInputs() {
   joy.id = null; joy.dx = joy.dy = 0; if (jbase) jbase.style.display = 'none';
   for (const k in touch) touch[k] = false;
@@ -104,22 +178,36 @@ function resetInputs() {
     p.timedShotState = 0; p.powerShotMode = false;
   }
   if (typeof updateShotMeterV63 === 'function') updateShotMeterV63(0, false);
+  ['bKick', 'bPass', 'bSprint', 'bSwitch', 'bCross', 'bGkRush'].forEach(id => { const el = $(id); if (el) el.classList.remove('on', 'ready'); });
 }
-function applyControlsLayout() {}
-function bindBtn() {}
+function applyControlsLayout() {
+  const tb = $('tbtns'); if (tb) tb.classList.toggle('left', settings.hand === 'left');
+  document.documentElement.style.setProperty('--bs', settings.btn / 100);
+  document.documentElement.style.setProperty('--bs-eff', effBtnScaleV57().toFixed(3));
+  document.documentElement.style.setProperty('--op', settings.opac / 100);
+  applyTouchControlPositionsV46();
+}
+function bindBtn(id, name) {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { window.__cbLog && window.__cbLog(_); } Audio_.init(); touch[name] = true; if (name !== 'sprint') touch[name + 'L'] = true; el.classList.add('on'); });
+  const up = () => { touch[name] = false; el.classList.remove('on'); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
 function bindInput() {
+  bindBtn('bKick', 'kick'); bindBtn('bPass', 'pass'); bindBtn('bSprint', 'sprint'); bindBtn('bSwitch', 'sw'); bindBtn('bCross', 'cross'); bindBtn('bGkRush', 'gkRush');
   const joyMove = (cx, cy) => {
     let dx = cx - joy.ox, dy = cy - joy.oy; const m = Math.hypot(dx, dy), R = 56;
     if (m > R) {
       if (settings.joyMode !== 'fixed') {
         joy.ox += dx / m * (m - R); joy.oy += dy / m * (m - R);
-        jbase.style.left = joy.ox + 'px'; jbase.style.top = joy.oy + 'px';
+        if (jbase) { jbase.style.left = joy.ox + 'px'; jbase.style.top = joy.oy + 'px'; }
       }
       dx = dx / m * R; dy = dy / m * R;
     }
     joy.dx = clamp(dx / R * (settings.sensitivity / 100), -1, 1);
     joy.dy = clamp(dy / R * (settings.sensitivity / 100), -1, 1);
-    jknob.style.transform = `translate(${dx}px,${dy}px)`;
+    if (jknob) jknob.style.transform = `translate(${dx}px,${dy}px)`;
   };
   window.addEventListener('pointerdown', e => {
     if (!inGameState() || !touchUIOn()) return;
@@ -135,15 +223,15 @@ function bindInput() {
         joy.ox = e.clientX; joy.oy = e.clientY;
       }
       joy.dx = joy.dy = 0;
-      jbase.style.display = 'block'; jbase.style.left = joy.ox + 'px'; jbase.style.top = joy.oy + 'px';
-      if (settings.joyMode === 'fixed') joyMove(e.clientX, e.clientY); else jknob.style.transform = 'translate(0,0)';
+      if (jbase) { jbase.style.display = 'block'; jbase.style.left = joy.ox + 'px'; jbase.style.top = joy.oy + 'px'; }
+      if (settings.joyMode === 'fixed') joyMove(e.clientX, e.clientY); else if (jknob) jknob.style.transform = 'translate(0,0)';
     }
   }, { passive: false });
   window.addEventListener('pointermove', e => {
     if (e.pointerId !== joy.id) return;
     joyMove(e.clientX, e.clientY);
   });
-  const rel = e => { if (e.pointerId === joy.id) { joy.id = null; joy.dx = joy.dy = 0; jbase.style.display = 'none'; } };
+  const rel = e => { if (e.pointerId === joy.id) { joy.id = null; joy.dx = joy.dy = 0; if (jbase) jbase.style.display = 'none'; } };
   window.addEventListener('pointerup', rel); window.addEventListener('pointercancel', rel);
   window.addEventListener('blur', resetInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetInputs(); });
@@ -224,6 +312,10 @@ function bindInput() {
     }
     if (!e.repeat && e.code === 'KeyK' && state === 'play' && typeof beginReady === 'function') {
       beginReady(false);
+    }
+    if (!e.repeat && e.code === 'KeyM' && !matchCfg.versus && (state === 'play' || state === 'paused')) {
+      if (featureModalState && featureModalState.kind === 'matchStats') ACT.featureClose();
+      else cbOpenLiveStatsV63();
     }
     if (e.code === 'Space' || e.code.indexOf('Arrow') === 0 || (e.code === 'Tab' && ['play', 'ready', 'rule', 'pens', 'goal', 'replay'].includes(state))) e.preventDefault();
   });
@@ -388,7 +480,31 @@ function kickDir(c, ix, iy, out, fullManual) {
   dst[0] = dx; dst[1] = dy;
   return dst;
 }
-function updateShotMeterV63() {}
+let _shotMeterShownV63 = false, _shotMeterPctV63 = -1, _shotMeterZoneV63 = '';
+function updateShotMeterV63(charge, active) {
+  const root = _uiElV57('cbShotMeter');
+  if (!root) return;
+  const show = !!(active && charge > 0.03);
+  if (_shotMeterShownV63 !== show) {
+    _shotMeterShownV63 = show;
+    root.classList.toggle('hide', !show);
+  }
+  if (!show) return;
+  const fill = _uiElV57('cbShotFill');
+  const lbl = _uiElV57('cbShotLabel');
+  const pct = Math.round(clamp(charge, 0, 1) * 100);
+  if (pct !== _shotMeterPctV63) {
+    _shotMeterPctV63 = pct;
+    if (fill) fill.style.width = pct + '%';
+  }
+  const zone = charge >= 0.72 && charge <= 0.88 ? 'sweet' : charge > 0.96 ? 'over' : 'norm';
+  if (zone !== _shotMeterZoneV63) {
+    _shotMeterZoneV63 = zone;
+    root.classList.toggle('is-sweet', zone === 'sweet');
+    root.classList.toggle('is-over', zone === 'over');
+    if (lbl) lbl.textContent = zone === 'sweet' ? 'ТОЧНЫЙ УДАР!' : zone === 'over' ? 'ПЕРЕЛЁТ!' : 'СИЛА УДАРА';
+  }
+}
 function humanControl(p, c, dt) {
   const inp = gather(p); p.input = inp; handleSwitch(p, inp, dt);
   if (p.cow !== c) return { ix: 0, iy: 0, speed: 0 };

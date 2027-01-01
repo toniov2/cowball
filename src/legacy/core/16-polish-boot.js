@@ -96,7 +96,19 @@ registerTranslationsV97({
 // Replay controls: pause/continue and speed presets operate on the existing recorded replay frames.
 let replayPausedV29 = false;
 let replaySpeedV29 = 1;
-function updateReplayControlsV29() {}
+function updateReplayControlsV29() {
+  const p = $('replayPauseV29'), s = $('replaySpeedV29');
+  if (p) {
+    p.textContent = replayPausedV29 ? '▶' : 'Ⅱ';
+    p.title = utxT(replayPausedV29 ? 'Продолжить повтор' : 'Пауза повтора');
+    p.setAttribute('aria-label', p.title);
+  }
+  if (s) {
+    s.textContent = `${replaySpeedV29}×`;
+    s.title = utxT('Скорость повтора');
+    s.setAttribute('aria-label', s.title);
+  }
+}
 if ($('replayTag') && !$('replayPauseV29')) $('replayTag').insertAdjacentHTML('afterbegin', '<button class="replayControlV29" id="replayPauseV29" data-a="replayPauseV29" aria-label="Пауза повтора">Ⅱ</button><button class="replayControlV29" id="replaySpeedV29" data-a="replaySpeedV29" aria-label="Скорость повтора">1×</button>');
 const scElV57 = $('replayScrubV57');
 if (scElV57 && !scElV57._boundV57) {
@@ -122,8 +134,23 @@ stepGame = function(dt) { if (state === 'replay') { if (replayPausedV29) return;
 settings.tacticalPresetsV29 = Array.isArray(settings.tacticalPresetsV29) ? settings.tacticalPresetsV29.filter(p=>p&&typeof p==='object') : [];
 let tacticPresetWidgetV29 = null;
 function renderTacticPresetWidgetV29() {
-  if (tacticPresetWidgetV29) { tacticPresetWidgetV29.remove(); tacticPresetWidgetV29 = null; }
+  const ov = $('tacOv');
+  if (!ov) { if (tacticPresetWidgetV29) tacticPresetWidgetV29.remove(); tacticPresetWidgetV29 = null; return; }
+  if (!tacticPresetWidgetV29) { tacticPresetWidgetV29 = document.createElement('div'); tacticPresetWidgetV29.id = 'cbTacticPresetsV29'; document.body.appendChild(tacticPresetWidgetV29); }
+  const tabs = Array.from(ov.querySelectorAll('.kotabs button'));
+  const onTab = tabs.findIndex(b => b.classList.contains('on'));
+  if (onTab !== 1) { tacticPresetWidgetV29.classList.remove('show'); return; }
+  const presets = settings.tacticalPresetsV29;
+  tacticPresetWidgetV29.classList.add('show');
+  tacticPresetWidgetV29.innerHTML = `<div class="cbtpTitle">${utxT('Сохранённые тактики')} · ${presets.length}/8</div><div class="cbtpRow"><input id="cbtpNameV29" maxlength="22" placeholder="${utxT('Название тактики')}" aria-label="Название тактики"><button class="pri" data-cbtac="save">${utxT('Сохранить тактику')}</button></div><div class="cbtpRow" style="margin-top:6px"><select id="cbtpPickV29" aria-label="${utxT('Сохранённые тактики')}">${presets.map((p, i) => `<option value="${i}">${cbEsc(p.name)} · ${cbEsc(p.form || '—')} · ${cbEsc(p.style || 'bal')}</option>`).join('') || `<option value="">${utxT('Пусто')}</option>`}</select><button data-cbtac="load">${utxT('Загрузить тактику')}</button><button data-cbtac="delete">${utxT('Удалить тактику')}</button></div>`;
+  utxTranslateDOM(tacticPresetWidgetV29);
 }
+const tacticPresetObserverV29 = new MutationObserver(records => {
+  if (!$('tacOv') && !tacticPresetWidgetV29) return;
+  if (records.length && records.every(r => tacticPresetWidgetV29 && (r.target === tacticPresetWidgetV29 || tacticPresetWidgetV29.contains(r.target)))) return;
+  renderTacticPresetWidgetV29();
+});
+tacticPresetObserverV29.observe(document.body, { childList: true, subtree: true });
 document.addEventListener('click',function(e){
   const btn=e.target.closest('[data-cbtac]');if(!btn)return;
   const op=btn.dataset.cbtac, sel=$('cbtpPickV29'), idx=sel?Number(sel.value):-1;
@@ -259,7 +286,26 @@ async function utxRestoreBackupV31() {
     cbAlert(utxT('Не удалось импортировать сохранение. Проверь файл и попробуй снова.'));
   }
 }
-function utxShowRecoveryNoticeV31() {}
+function utxShowRecoveryNoticeV31() {
+  if (!window.__cowballRecoveredV31 || document.getElementById('cowballRecoveredNoticeV31')) return;
+  const n = document.createElement('div');
+  n.id = 'cowballRecoveredNoticeV31';
+  n.textContent = utxT('Резервная копия восстановлена после ошибки сохранения.');
+  n.style.cssText = 'position:fixed;z-index:1000;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:90vw;padding:12px 16px;border:1px solid rgba(184,255,61,.65);border-radius:14px;background:rgba(7,11,18,.96);color:#f3f6fb;font:700 14px/1.35 Manrope,Arial,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4);text-align:center;';
+  document.body.appendChild(n);
+  setTimeout(() => { if (n.isConnected) n.remove(); }, 6500);
+}
+if (!$('utSaveImportFileV30')) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json,application/json'; input.id = 'utSaveImportFileV30'; input.className = 'hide';
+  input.setAttribute('aria-label', utxT('Импорт сохранения'));
+  input.addEventListener('change', async function () {
+    const file = input.files && input.files[0];
+    input.value = '';
+    await utxImportSaveFileV30(file);
+  });
+  document.body.appendChild(input);
+}
 Object.assign(ACT, {
   saveExportV30(){utxExportSaveV30();},
   saveImportV30(){const input=$('utSaveImportFileV30');if(input)input.click();},
@@ -326,8 +372,22 @@ try{
 // Reacquire and rebuild GPU resources after transient iOS/Safari context loss instead of silently leaving a black canvas.
 const v33Canvas=renderer&&renderer.domElement;
 if(v33Canvas){
-  v33Canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();});
-  v33Canvas.addEventListener('webglcontextrestored',()=>{try{renderer.resetState();_appliedPixelRatioV33=0;_appliedWidthV33=_appliedHeightV33=0;applyRes();}catch(e){console.error('Cowball context restore failed:',e);}});
+  v33Canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    const n=$('v33ContextNotice')||document.createElement('div');
+    n.id='v33ContextNotice';
+    n.textContent='Графический контекст потерян. Браузер пытается восстановить поле…';
+    n.style.cssText='position:fixed;z-index:2000;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);padding:10px 14px;border-radius:12px;background:#111b2c;color:#fff;font:600 13px/1.4 sans-serif;max-width:90vw;text-align:center';
+    if(!n.parentNode)document.body.appendChild(n);
+  });
+  v33Canvas.addEventListener('webglcontextrestored',()=>{
+    try{
+      renderer.resetState();
+      _appliedPixelRatioV33=0; _appliedWidthV33=_appliedHeightV33=0;
+      applyRes();
+      const n=$('v33ContextNotice'); if(n)n.remove();
+    }catch(e){console.error('Cowball context restore failed:',e);}
+  });
 }
 // Maximum graphics are selected at launch; adaptive render scaling is opt-in and disabled by default.
 // Ultra keeps the full device pixel ratio (up to 3x); automatic shadows retain their existing performance policy.
@@ -344,18 +404,27 @@ beginReady = function (full) {
   _beginReady35(full);
   if (full) { introT = -SHOW; introEv = {}; cows.forEach(c => { c.g.visible = false; }); }
 };
-function openingShow() {}
+function openingShow(dt) {
+  const T = introT + SHOW, ev = introEv, tA = sideTeam[0], tB = sideTeam[1];
+  if (!ev.s0) { ev.s0 = 1; Audio_.swell(0.55, 4); SFX.cheer(0.5, 3); bannerEl().innerHTML = cerCard('COWBALL', 'Cowball Stadium · прямая трансляция', 'Добро пожаловать на матч!'); }
+  if (T > 95 && !ev.s2) { ev.s2 = 1; bannerEl().innerHTML = cerCard(`${tA.nation ? tA.flag + ' ' : '🐄 '}${tA.name}`, 'против', `${tB.nation ? tB.flag + ' ' : '🐄 '}${tB.name}`); SFX.cheer(0.6, 3); }
+  if (T > 205 && !ev.s4) { ev.s4 = 1; bannerEl().innerHTML = cerCard('ТРИБУНЫ ГОТОВЫ', 'Свет, музыка, болельщики', 'Команды выходят на поле'); Audio_.crowd(0.7); }
+}
 const _stepIntro35 = stepIntro;
 stepIntro = function (dt) {
   if (introT < 0) {
-    introT += dt;
-    if (introT >= 0) { introT = 0; cows.forEach(c => { c.g.visible = true; }); }
+    openingShow(dt); introT += dt;
+    if (introT >= 0) { introT = 0; bannerEl().innerHTML = ''; cows.forEach(c => { c.g.visible = true; }); }
     return;
   }
   _stepIntro35(dt);
 };
 const _syncScene35 = syncScene;
 syncScene = function (dt, interpAlpha) {
+  if (dt > 0 && !isWorldFrozenV73()) {
+    if (typeof adTexA !== 'undefined' && adTexA) adTexA.offset.x = (adTexA.offset.x + dt * 0.00022) % 1;
+    if (typeof adTexB !== 'undefined' && adTexB) adTexB.offset.x = (adTexB.offset.x + 1 - dt * 0.00022) % 1;
+  }
   _syncScene35(dt, interpAlpha);
   if (restartArcV55 && state !== 'rule') restartArcV55.visible = false;
   const gFlag = outroGreet ? 1 : 0, nCows = cows.length;
@@ -528,7 +597,23 @@ window.CowballV45 = {
   exportSave() { const data={app:'Cowball',version:'45.0',exportedAt:new Date().toISOString(),settings}; const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cowball-save-v45.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);return true; },
   reviewVAR(type) { if(!['offside','foul','goal'].includes(type))return false; return showVARReviewV45(type); }
 };
-function showVARReviewV45() { return false; }
+function showVARReviewV45(type) {
+  let el = document.getElementById('cbV45Var');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'cbV45Var';
+    el.className = 'cbV45Var';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  const text = type === 'offside' ? 'Проверка офсайда' : type === 'goal' ? 'Проверка гола' : 'Проверка нарушения';
+  el.innerHTML = '<span class="cbV45VarTag">VAR · COWBALL</span><b>' + text + '</b><small>Видеоповтор эпизода · учебная игровая симуляция</small><div class="cbV45VarLine"><i></i></div>';
+  el.classList.add('on');
+  clearTimeout(showVARReviewV45.timer);
+  showVARReviewV45.timer = setTimeout(() => el.classList.remove('on'), 1450);
+  return true;
+}
 const _setRestartStateV45Base = setRestartStateV17;
 setRestartStateV17 = function(type,team,x,y,reason,offender) {
   if(type==='offside'||type==='foul') showVARReviewV45(type);

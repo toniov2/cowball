@@ -34,6 +34,10 @@ const ORDER = [
   'cowball-ai.js',
   'cowball-rosters.js',
   { group: coreFiles },
+  'cowball-v44-navigation.js',
+  'cowball-v45-lab.js',
+  'cowball-v49-ceremony.js',
+  'cowball-v50-a11y.js',
 ];
 
 fs.writeFileSync(path.join(out, 'three.min.js'), fs.readFileSync(path.join(src, 'three.min.js'), 'utf8'));

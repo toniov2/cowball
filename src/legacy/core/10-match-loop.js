@@ -1,10 +1,27 @@
 // ================== Ход матча ==================
-function setCenter() {}
+function setCenter(t) { const el = _uiElV57('center'); if (setCenter.last !== t) { setCenter.last = t; if (el) el.innerHTML = t ? `<span>${t}</span>` : ''; } }
 function updateHUD() {
+  const hudEl = _uiElV57('hud');
+  const hudHidden = !!(hudEl && hudEl.classList.contains('hide'));
   const t = Math.max(0, Math.ceil(timeLeft)), ts = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
-  updateHUD.a = score[0];
-  updateHUD.b = score[1];
-  updateHUD.t = ts;
+  if (!hudHidden) {
+    const s0 = _uiElV57('s0'), s1 = _uiElV57('s1'), tm = _uiElV57('tm');
+    if (updateHUD.a !== score[0]) {
+      if (s0) {
+        s0.textContent = score[0];
+        if (updateHUD.a !== undefined && s0.parentElement) { const p = s0.parentElement; p.classList.remove('sb-pop'); void p.offsetWidth; p.classList.add('sb-pop'); }
+      }
+      updateHUD.a = score[0];
+    }
+    if (updateHUD.b !== score[1]) {
+      if (s1) {
+        s1.textContent = score[1];
+        if (updateHUD.b !== undefined && s1.parentElement) { const p = s1.parentElement; p.classList.remove('sb-pop'); void p.offsetWidth; p.classList.add('sb-pop'); }
+      }
+      updateHUD.b = score[1];
+    }
+    if (updateHUD.t !== ts) { if (tm) tm.textContent = ts; updateHUD.t = ts; }
+  }
   const scModeKey = (typeof cbShowcase3DV87 !== 'undefined' && cbShowcase3DV87 && cbShowcase3DV87.mode) || '';
   const boardKey = `${state}:${scModeKey}:${settings.myTeam}:${score[0]}:${score[1]}:${ts}:${sideTeam[0].id}:${sideTeam[1].id}:${lastGoalInfoV71}:${curEnv ? curEnv.weather : ''}`;
   if (updateHUD.board !== boardKey) { drawStadiumScoreboard(); updateHUD.board = boardKey; }
@@ -306,7 +323,7 @@ function stepGame(dt) {
   } else if (state === 'play') {
     if (hitstopT > 0) { hitstopT = Math.max(0, hitstopT - dt); return; }
     matchFrames += dt; timeLeft -= dt / 60;
-    if (flashT > 0) { flashT -= dt; setCenter('__COWBALL_BRAND__'); } else setCenter('');
+    if (flashT > 0) { flashT -= dt; setCenter('ВПЕРЁД!'); } else setCenter('');
     if (!lastMinute && closingIntensity() > 0) { lastMinute = true; say('last', true); }
     const eng = window.CowballEngine;
     if (eng) {
@@ -465,7 +482,7 @@ let _camSnapNext = true, _lastCamStateV102 = '', _lastCamIdxV102 = -1, _lastGoal
 function snapCamNowV102() { _camSnapNext = true; }
 window.CowballV2Hook = window.CowballV2Hook || {};
 window.CowballV2Hook.getCam = () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z, lx: camLook.x, ly: camLook.y, lz: camLook.z, fov: camera.fov, state, goalT });
-window.CowballV2Hook.getState = () => ({ state, screen, pauseFrom: pauseGame.from || null, hudHidden: true, restart: !!restartStateV17, rule: !!ruleModalState, renderScale, autoPerfTier: 0, fpsAvg: Math.round(fpsAvg) });
+window.CowballV2Hook.getState = () => ({ state, screen, pauseFrom: pauseGame.from || null, hudHidden: !!($('hud') && $('hud').classList.contains('hide')), restart: !!restartStateV17, rule: !!ruleModalState, renderScale, autoPerfTier: 0, fpsAvg: Math.round(fpsAvg) });
 window.CowballV2Hook.triggerGoal = t => goal(t | 0);
 window.CowballV2Hook.triggerRestart = (t = 'throwin') => cbShowRestart(t, 0, FX + FW * 0.5, FY - 2, 'Мяч полностью пересёк боковую линию.');
 const qTmp = new THREE.Quaternion(), axTmp = new THREE.Vector3();

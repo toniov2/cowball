@@ -59,12 +59,77 @@ const __cbIsSoftwareGl = (() => {
   return soft;
 })();
 const CowballDialog = (() => {
+  let activeResolve = null;
+  const tr = t => (typeof utxT === 'function' ? utxT(t) : t);
+  function closeWith(val) {
+    const ov = document.getElementById('cbDialogOverlay');
+    if (ov) ov.classList.add('hide');
+    const resolve = activeResolve; activeResolve = null;
+    if (resolve) resolve(val);
+  }
+  function ensureOverlay() {
+    let ov = document.getElementById('cbDialogOverlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'cbDialogOverlay';
+      ov.className = 'hide';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      document.body.appendChild(ov);
+    }
+    return ov;
+  }
+  function show(mode, msg, defVal) {
+    if (activeResolve) closeWith(mode === 'confirm' ? false : mode === 'prompt' ? null : undefined);
+    return new Promise(resolve => {
+      activeResolve = resolve;
+      const ov = ensureOverlay();
+      ov.innerHTML = '';
+      const box = document.createElement('div'); box.className = 'cbDialogBox';
+      const p = document.createElement('p'); p.className = 'cbDialogMsg'; p.textContent = String(msg || '');
+      box.appendChild(p);
+      let inputEl = null;
+      if (mode === 'prompt') {
+        inputEl = document.createElement('input');
+        inputEl.className = 'cbDialogInput';
+        inputEl.type = 'text';
+        inputEl.value = defVal == null ? '' : String(defVal);
+        box.appendChild(inputEl);
+      }
+      const btns = document.createElement('div'); btns.className = 'cbDialogBtns';
+      if (mode !== 'alert') {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button'; cancelBtn.className = 'mi';
+        cancelBtn.textContent = tr('Отмена');
+        cancelBtn.onclick = () => closeWith(mode === 'confirm' ? false : null);
+        btns.appendChild(cancelBtn);
+      }
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button'; okBtn.className = 'mi pri';
+      okBtn.textContent = mode === 'alert' ? tr('Понятно') : tr('Продолжить');
+      okBtn.onclick = () => closeWith(mode === 'confirm' ? true : mode === 'prompt' ? (inputEl ? inputEl.value : '') : undefined);
+      btns.appendChild(okBtn);
+      box.appendChild(btns);
+      ov.appendChild(box);
+      ov.classList.remove('hide');
+      ov.onclick = e => { if (e.target === ov) closeWith(mode === 'confirm' ? false : mode === 'prompt' ? null : undefined); };
+      if (inputEl) {
+        inputEl.focus(); inputEl.select();
+        inputEl.onkeydown = e => {
+          if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); }
+          else if (e.key === 'Escape') { e.preventDefault(); closeWith(null); }
+        };
+      } else {
+        okBtn.focus();
+      }
+    });
+  }
   const api = {
-    alert: () => Promise.resolve(undefined),
-    confirm: () => Promise.resolve(false),
-    prompt: (_msg, defVal) => Promise.resolve(defVal == null ? null : String(defVal)),
-    isOpen: () => false,
-    cancel: () => {}
+    alert: msg => show('alert', msg),
+    confirm: msg => show('confirm', msg),
+    prompt: (msg, defVal) => show('prompt', msg, defVal),
+    isOpen: () => { const ov = document.getElementById('cbDialogOverlay'); return !!(ov && !ov.classList.contains('hide')); },
+    cancel: () => closeWith(false)
   };
   window.CowballDialog = api;
   return api;
@@ -255,6 +320,15 @@ const __cbStorageWritable = (() => {
 let saveWarnAtV50 = 0;
 function warnSaveFailedV50(err) {
   window.__cowballSaveFailed = true; if (window.__cbLog) window.__cbLog(err);
+  if (Date.now() - saveWarnAtV50 < 60000) return; saveWarnAtV50 = Date.now();
+  let el = document.getElementById('cbSaveWarn');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'cbSaveWarn'; el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:99999;max-width:min(92vw,520px);padding:12px 16px;border-radius:12px;background:#7a1020;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5);text-align:center';
+    document.body.appendChild(el);
+  }
+  el.textContent = 'Не удалось сохранить прогресс: память браузера заполнена или недоступна. Сделай экспорт сохранения в настройках и освободи место.';
+  el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 9000);
 }
 function _notifySaveHook(payload) {
   try { const h = window.CowballV2Hook; if (h && h.onSave) h.onSave(payload); } catch (_) {}

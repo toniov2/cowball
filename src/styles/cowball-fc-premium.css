@@ -1,0 +1,1873 @@
+/* ============================================================================
+   COWBALL 27 · Unified Modern AAA Sports Broadcast Design System
+   Typography: Exo 2 Variable (Display, italic/upright 700..900) +
+               Geologica Variable (UI Body & Tabular Metadata, 400..800)
+   60-30-10 Palette: Obsidian #060911 / Slate #0e1524 / Electric Lime #a8ff1a
+   Full-coverage: Splash, Intro, Home, All #cbFeatureModal modes (Career,
+   Challenges, Custom Tour, Create Club, Arcade, Replays, Profile, Daily),
+   Training, Net, UT, Teams, Tours, Settings, Pause, Help, Tactics, Match HUD
+   ============================================================================ */
+
+:root {
+  --acc: #a8ff1a;
+  --acc2: #7ce600;
+  --accT: #050a02;
+  --bg: #060911;
+  --card: #0c1220;
+  --card2: #121b2e;
+  --card3: #19253d;
+  --txt: #f4f7fb;
+  --mut: #8fa1bc;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-hi: rgba(255, 255, 255, 0.22);
+  --fc-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --fc-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --fc-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --fd: 'Exo 2', 'Geologica', system-ui, sans-serif;
+  --fw: 'Exo 2', 'Geologica', system-ui, sans-serif;
+  --f: 'Geologica', 'Exo 2', system-ui, sans-serif;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+}
+
+/* Competition accent themes */
+html.th-ucl { --acc: #4da6ff; --acc2: #2478e0; --accT: #031024; }
+html.th-world { --acc: #facc15; --acc2: #d9a100; --accT: #171002; }
+html.th-cup { --acc: #fb923c; --acc2: #ea580c; --accT: #1c0b02; }
+html.th-league { --acc: #a8ff1a; --acc2: #7ce600; --accT: #050a02; }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--txt);
+  font-family: var(--f);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+/* Zero heavy blur over live 3D canvas for silky FPS */
+.cb86-ml-bottom, .panel, .wcol, #tacOv .tp, .utRevealPanel,
+#sb, #pz, #pName, #commentary, #v21Full, .fc27-top, .fc27-hero,
+.fc27-music, #tiles .mi, .cb47LeagueCard, .tc, .cc, .cbFeaturePanel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ================= 0. MODERN TYPOGRAPHY SYSTEM ================= */
+.logo, #sc-home .logo, .fc27-season i, #center, .gb .gt,
+#sb .sc, #sb .tm, #sb .nm, .cb86-ml-vs, .cb86-intro-word, .cb86-sp-brand,
+.es, .kologo, .mp-vs, .ttl, .panel h2, #tacOv h2, .fc27-ovr,
+.cb47LeagueCard > strong, .cc b, .mvpScore, .cbFeatureHead h2,
+.cb86-intro-club, .nxHero h2 {
+  font-family: var(--fd) !important;
+  font-weight: 800 !important;
+  font-style: italic !important;
+  letter-spacing: -0.02em !important;
+}
+
+.mi, .fc27-club-name, .fc27-cta b, .fc27-tabs button, .fc27-stat b,
+.tc b, .tabs button, #setTabs button, #hubTabs button, .utTabs button,
+.kotabs button, .utxSubtabs button, .team-cats button, .utPanel h3,
+.utStat b, #pz, #penhud, #dive button, #skipTag button, #replayTag,
+#pName, .er, .et, .kotitle, #tacOv .tl, .kot h3, .tb th,
+#teamInfo b, .cb86-ml-code, .cb86-ml-kicker, .cb47LeagueIntro > b,
+.cb47LeagueHead b, .c42ClubBrand strong, .cbCareerTile b, .c42Item b,
+.cbNegHead b, .tbtn b, .fc27-m-tag, #cbShotLabel, .uxb, .nxB,
+.nxT b, .uxTile b, .cbModeCard b, .cbModeHead strong, .cbFilterChip,
+.cbTourChip, .cb86-skip-btn, .nxQuick button {
+  font-family: var(--fd) !important;
+  font-weight: 700 !important;
+  font-style: normal !important;
+  letter-spacing: 0.005em !important;
+}
+
+/* Tabular figures for vertical alignment on all live numbers */
+#sb .sc, #sb .tm, #penhud, #fps, .tb td, .mrow .sc,
+.fc27-stat, .fc27-club-meta, .fc27-m-bpm, .rat b, .h b,
+.cb47CareerStats b, .cbLiveStatsTable, .cb86-sp-stage, .mvpScore,
+.cbTourTeamCounter, .uxStats b, .utStat b, .cbCoinPill, .cbLbRow {
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Accessible focus ring */
+button:focus-visible, .mi:focus-visible, .tc:focus-visible, .cc:focus-visible,
+.cb47LeagueCard:focus-visible, .cbFilterChip:focus-visible, .cbTourChip:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+#cbUniversalCloseV43:focus-visible, #v21Full:focus-visible, .cbFeatureClose:focus-visible {
+  outline: 2px solid var(--acc) !important;
+  outline-offset: 2px !important;
+}
+
+/* ================= 1. GLOBAL FLUID ANIMATION ENGINE ================= */
+@keyframes fcRailSlide {
+  from { opacity: 0; transform: translate3d(-22px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fcSpotSlide {
+  from { opacity: 0; transform: translate3d(26px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fcRailItemIn {
+  from { opacity: 0; transform: translate3d(-14px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fcScreenRise {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fcTopSlide {
+  from { opacity: 0; transform: translate3d(0, -18px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fcCardPop {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fcModalBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fcModalSpring {
+  from { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.93); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fcTabContentIn {
+  from { opacity: 0; transform: translate3d(16px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fcSheen {
+  0% { transform: translate3d(-150%, 0, 0) skewX(-22deg); opacity: 0; }
+  30% { opacity: 0.45; }
+  100% { transform: translate3d(210%, 0, 0) skewX(-22deg); opacity: 0; }
+}
+@keyframes fcBarShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes fcCenterPunch {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(0.62) skewX(-8deg); }
+  60% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1.06) skewX(-2deg); }
+  100% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1) skewX(0deg); }
+}
+@keyframes fcGoalSlide {
+  0% { opacity: 0; transform: translate3d(-50%, 34px, 0) scale(0.9); }
+  65% { opacity: 1; transform: translate3d(-50%, -4px, 0) scale(1.02); }
+  100% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+}
+@keyframes fcHudDrop {
+  from { opacity: 0; transform: translate3d(-50%, -22px, 0); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+}
+@keyframes fcIntroWordReveal {
+  0% { opacity: 0; transform: translate3d(-28px, 16px, 0) skewX(-6deg) scale(0.94); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) skewX(0deg) scale(1); }
+}
+/* Software WebGL safe keyframes (zero opacity-0 stalls in SwiftShader while keeping motion!) */
+@keyframes fcSwglRise {
+  from { transform: translate3d(0, 12px, 0) scale(0.985); }
+  to { transform: translate3d(0, 0, 0) scale(1); }
+}
+/* Override legacy weak cb46In / cb46Pop / cb47In everywhere */
+@keyframes cb46In {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes cb46Pop {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes cb47In {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes cb74MenuRise {
+  from { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.965); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes cb74TileEnter {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.94); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Global screen entrances */
+.scr.menu-enter:not(.cb-interacted) .wcol,
+.scr.menu-enter:not(.cb-interacted) .panel {
+  animation: fcScreenRise 0.36s var(--fc-ease) both !important;
+}
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT, .nxPanel, .nxHero, .mrow, .korow, .utPanel, .utStat, .utTile) {
+  animation: fcCardPop 0.34s var(--fc-ease) both !important;
+}
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(2) { animation-delay: 28ms !important; }
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(3) { animation-delay: 56ms !important; }
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(4) { animation-delay: 84ms !important; }
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(5) { animation-delay: 112ms !important; }
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(6) { animation-delay: 140ms !important; }
+.scr.menu-enter:not(.cb-interacted) :is(.tc, .cc, .cb47LeagueCard, .opt, .help, .nxT):nth-child(n+7) { animation-delay: 165ms !important; }
+
+/* Tab body slide animations */
+#sc-settings #setBody > *:first-child { animation: fcTabContentIn 0.24s var(--fc-ease) both; }
+#sc-ut .uxBody.ani > * { animation: fcTabContentIn 0.28s var(--fc-ease) both !important; }
+#sc-ut .uxBody.ani :is(.uxTile, .uxPanel, .uxSlot, .uxPack, .uxCw, .uxLot) {
+  animation: fcCardPop 0.3s var(--fc-ease) both !important;
+  animation-delay: calc(min(var(--i, 0), 10) * 26ms) !important;
+}
+
+/* Under software WebGL (SwiftShader headless), keep opacity 1 so no panel freezes invisible */
+html.cb-swgl .scr.menu-enter:not(.cb-interacted),
+html.cb-swgl .scr.menu-enter:not(.cb-interacted) *,
+html.cb-swgl #sc-home.menu-enter .fc27-top,
+html.cb-swgl #sc-home.menu-enter .fc27-head,
+html.cb-swgl #sc-home.menu-enter .fc27-tabs,
+html.cb-swgl #sc-home.menu-enter .fc27-hero,
+html.cb-swgl #sc-home.menu-enter .fc27-deck,
+html.cb-swgl #sc-home.menu-enter .fc27-footer,
+html.cb-swgl #sc-home.menu-enter #tiles .mi,
+html.cb-swgl #sc-pause .panel,
+html.cb-swgl #cbFeatureModal,
+html.cb-swgl #cbFeatureModal *,
+html.cb-swgl #sc-ut .uxBody.ani * {
+  opacity: 1 !important;
+  animation: none !important;
+}
+/* Once interacted, keep home hub shell rock-solid at opacity 1 (beats legacy cowball-v72.css) */
+#sc-home.cb-interacted .fc27-top,
+#sc-home.cb-interacted .fc27-head,
+#sc-home.cb-interacted .fc27-tabs,
+#sc-home.cb-interacted .fc27-hero,
+#sc-home.cb-interacted .fc27-deck,
+#sc-home.cb-interacted .fc27-footer,
+#sc-home.cb-interacted #tiles .mi {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+/* ================= 2. UNIVERSAL UNIFIED FORM CONTROLS ================= */
+input[type="text"], input[type="number"], input[type="search"],
+input[type="password"], input[type="url"], select, textarea,
+.uxIn, .nxIn {
+  font-family: var(--f) !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: #f4f7fb !important;
+  background-color: #090e19 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: var(--r-sm) !important;
+  padding: 10px 13px !important;
+  min-height: 42px !important;
+  line-height: 1.35 !important;
+  outline: none !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease !important;
+}
+input:hover, select:hover, textarea:hover, .uxIn:hover, .nxIn:hover {
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+input:focus, select:focus, textarea:focus, .uxIn:focus, .nxIn:focus {
+  border-color: var(--acc) !important;
+  background-color: #0d1424 !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 20%, transparent) !important;
+}
+select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 36px !important;
+  cursor: pointer !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a8ff1a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 14px 14px !important;
+}
+select option {
+  background: #0d1424 !important;
+  color: #f4f7fb !important;
+}
+textarea, .uxIn.nxTa {
+  min-height: 82px !important;
+  resize: vertical !important;
+  width: 100% !important;
+}
+input[type="color"] {
+  width: 56px !important;
+  height: 38px !important;
+  padding: 3px !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: #090e19 !important;
+  cursor: pointer !important;
+}
+input[type="checkbox"] {
+  accent-color: var(--acc) !important;
+  width: 17px !important;
+  height: 17px !important;
+  cursor: pointer !important;
+}
+
+/* ================= 3. GLOBAL CORNER CONTROLS ================= */
+#cbUniversalCloseV43 {
+  top: max(16px, env(safe-area-inset-top)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+  left: auto !important;
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: rgba(12, 18, 32, 0.96) !important;
+  color: #f4f7fb !important;
+  font-family: var(--f) !important;
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  transition: transform 0.18s var(--fc-ease), border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease !important;
+}
+#cbUniversalCloseV43:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  background: #141f35 !important;
+  transform: translate3d(0, -2px, 0) scale(1.04) !important;
+}
+#cbUniversalCloseV43:active { transform: scale(0.94) !important; }
+
+#v21Full {
+  border-radius: var(--r-sm) !important;
+  background: rgba(12, 18, 32, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48) !important;
+  transition: transform 0.18s var(--fc-ease), border-color 0.16s ease, color 0.16s ease !important;
+}
+#v21Full:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  transform: translate3d(0, -2px, 0) !important;
+}
+#v21FullWrap:not([style*="68px"]) {
+  bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+}
+
+/* ================= 4. SPLASH & 3D LAUNCH INTRO (ZERO OVERLAP!) ================= */
+#splash {
+  background:
+    radial-gradient(ellipse 68% 50% at 50% 24%, rgba(36, 70, 128, 0.38) 0%, transparent 66%),
+    radial-gradient(ellipse 46% 36% at 50% 80%, rgba(168, 255, 26, 0.08) 0%, transparent 65%),
+    #05080f !important;
+}
+.cb86-sp-brand {
+  font-size: clamp(34px, 5.5vw, 50px) !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.03em !important;
+  text-shadow: 0 10px 34px rgba(0, 0, 0, 0.72) !important;
+}
+.cb86-sp-brand em, .cb86-sp-brand b { color: var(--acc) !important; }
+.cb86-sp-bar {
+  height: 4px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+.cb86-sp-bar > i {
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, var(--acc2), var(--acc), #ffffff, var(--acc)) !important;
+  background-size: 200% 100% !important;
+  animation: fcBarShimmer 1.6s linear infinite !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent) !important;
+}
+.cb86-sp-stage {
+  font-family: var(--f) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #e2e8f0 !important;
+}
+.cb86-sp-tip {
+  font-family: var(--f) !important;
+  font-size: 12px !important;
+  color: var(--mut) !important;
+}
+
+/* CRITICAL FIX: Hide home hub completely while launch intro runs — zero double text collision! */
+body.cb-intro-active #sc-home,
+body.cb-intro-active #v21FullWrap {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#cbLaunchIntroV86 {
+  z-index: 3800 !important;
+}
+.cb86-intro-hud {
+  background:
+    linear-gradient(180deg, rgba(5, 8, 15, 0.88) 0%, rgba(5, 8, 15, 0.15) 26%, rgba(5, 8, 15, 0.12) 64%, rgba(5, 8, 15, 0.94) 100%) !important;
+  padding: max(24px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left)) !important;
+}
+.cb86-intro-kicker {
+  font-family: var(--f) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.2em !important;
+  color: var(--acc) !important;
+}
+.cb86-intro-club {
+  font-size: clamp(18px, 2.4vw, 24px) !important;
+  font-weight: 800 !important;
+  color: #f4f7fb !important;
+}
+.cb86-intro-word {
+  font-size: clamp(38px, 6vw, 68px) !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 0.96 !important;
+  animation: fcIntroWordReveal 0.52s var(--fc-ease) both !important;
+}
+.cb86-intro-sub {
+  font-family: var(--f) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: none !important;
+  color: #cbd5e1 !important;
+}
+.cb86-intro-bar {
+  height: 3px !important;
+  border-radius: 999px !important;
+}
+.cb86-skip-btn {
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(12, 18, 32, 0.92) !important;
+  color: #f4f7fb !important;
+  font-size: 12px !important;
+  padding: 10px 20px !important;
+  transition: transform 0.16s var(--fc-ease), border-color 0.16s ease, color 0.16s ease !important;
+}
+.cb86-skip-btn:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  transform: translate3d(0, -2px, 0) !important;
+}
+
+/* ================= 5. HOME HUB (#sc-home — LEFT-RAIL BROADCAST REARRANGEMENT!) ================= */
+#sc-home {
+  padding: 0 !important;
+  background:
+    linear-gradient(90deg, rgba(6, 9, 17, 0.96) 0%, rgba(6, 9, 17, 0.88) 24%, rgba(6, 9, 17, 0.28) 44%, rgba(6, 9, 17, 0.04) 68%, rgba(6, 9, 17, 0.28) 100%),
+    linear-gradient(180deg, rgba(6, 9, 17, 0.78) 0%, rgba(6, 9, 17, 0.0) 18%, rgba(6, 9, 17, 0.0) 76%, rgba(6, 9, 17, 0.72) 100%) !important;
+}
+.fc27-shell {
+  display: grid;
+  grid-template-columns: 386px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top"
+    "deck stage"
+    "footer stage";
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+/* Top bar — clean 3-zone single row */
+.fc27-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 62px;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) 12px max(28px, env(safe-area-inset-left));
+  background: linear-gradient(180deg, rgba(6, 9, 17, 0.92) 0%, rgba(6, 9, 17, 0.42) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  flex: 0 0 auto;
+}
+#sc-home.menu-enter:not(.cb-interacted) .fc27-top {
+  animation: fcTopSlide 0.36s var(--fc-ease) both;
+}
+.fc27-brand { flex: 0 0 auto; }
+.fc27-logo-wrap { display: flex; align-items: center; gap: 10px; }
+#sc-home .logo {
+  font-size: clamp(22px, 2.3vw, 29px) !important;
+  font-weight: 900 !important;
+  font-style: italic !important;
+  line-height: 1 !important;
+  letter-spacing: -0.03em !important;
+  margin: 0 !important;
+  color: #ffffff !important;
+  white-space: nowrap !important;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65) !important;
+}
+#sc-home .logo em { color: var(--acc) !important; }
+.fc27-season {
+  display: inline-grid;
+  place-items: center;
+  padding: 3px 8px !important;
+  border-radius: 4px !important;
+  background: var(--acc) !important;
+  color: var(--accT) !important;
+  transform: skewX(-12deg) !important;
+}
+.fc27-season i {
+  display: block;
+  transform: skewX(12deg) !important;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+}
+
+/* Top nav tabs — clean typography with sliding underline */
+#sc-home .fc27-tabs {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#sc-home .fc27-tabs button {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 9px 14px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #9cb0cc !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+  transition: color 0.16s ease, transform 0.16s var(--fc-ease) !important;
+}
+#sc-home .fc27-tabs button::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -12px;
+  height: 2.5px;
+  border-radius: 2px 2px 0 0;
+  background: var(--acc);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.24s var(--fc-spring);
+}
+#sc-home .fc27-tabs button:hover {
+  color: #ffffff !important;
+}
+#sc-home .fc27-tabs button.on { color: #ffffff !important; }
+#sc-home .fc27-tabs button.on::after { transform: scaleX(1); }
+
+/* Unboxed top-right stats with quiet dot separators */
+.fc27-top-right { display: flex; align-items: center; gap: 20px; flex: 0 0 auto; }
+#sc-home #wins.wins {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.fc27-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.fc27-dot {
+  color: rgba(255, 255, 255, 0.24);
+  font-size: 12px;
+  user-select: none;
+}
+.fc27-stat em {
+  font-style: normal;
+  font-family: var(--f);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--mut);
+}
+.fc27-stat b { font-size: 13.5px !important; font-weight: 800 !important; color: #f4f7fb !important; }
+
+.fc27-utils { display: flex; align-items: center; gap: 6px; }
+#sc-home .fc27-util {
+  width: 36px !important;
+  height: 36px !important;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: rgba(12, 18, 32, 0.78) !important;
+  color: #dbe6f5 !important;
+  font-size: 15px;
+  transition: transform 0.16s var(--fc-ease), border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease !important;
+}
+#sc-home .fc27-util:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  background: rgba(18, 28, 48, 0.92) !important;
+  transform: translate3d(0, -1px, 0);
+}
+#sc-home .fc27-util:active { transform: scale(0.94) !important; }
+
+/* Hide old bottom spacer; keep .fc27-dock transparent to place children directly in grid areas */
+.fc27-stage-spacer { display: none !important; }
+.fc27-dock {
+  display: contents;
+}
+
+/* LEFT EDITORIAL RAIL (#tiles) — Authentic EA FC 27 vertical menu */
+.fc27-deck {
+  grid-area: deck;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 18px 18px 12px max(28px, env(safe-area-inset-left));
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(6, 9, 17, 0.18) 0%, rgba(6, 9, 17, 0.42) 100%);
+}
+.fc27-deck::-webkit-scrollbar { display: none; }
+#sc-home #tiles,
+#sc-home #tiles.is-all {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100%;
+  gap: 2px !important;
+}
+#sc-home #tiles .mi {
+  position: relative;
+  overflow: hidden;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  width: 100% !important;
+  min-height: 41px !important;
+  padding: 8px 14px !important;
+  border-radius: 6px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: left !important;
+  transition: transform 0.18s var(--fc-ease), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
+}
+#sc-home #tiles .mi + .mi {
+  border-top: 1px solid rgba(255, 255, 255, 0.045) !important;
+}
+#sc-home.menu-enter:not(.cb-interacted) #tiles .mi {
+  animation: fcRailItemIn 0.32s var(--fc-ease) both !important;
+  animation-delay: calc(min(var(--i, 0), 14) * 20ms + 40ms) !important;
+}
+#sc-home #tiles .mi span {
+  font-family: var(--fd) !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  font-style: normal !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em !important;
+  color: #e6edf7 !important;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  transition: color 0.15s ease !important;
+}
+#sc-home #tiles .mi small {
+  font-family: var(--f) !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #7e92b0 !important;
+  margin-top: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  min-width: 0;
+  transition: color 0.15s ease !important;
+}
+#sc-home #tiles .mi:hover {
+  background: rgba(255, 255, 255, 0.085) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  transform: translate3d(6px, 0, 0) !important;
+  box-shadow: none !important;
+}
+#sc-home #tiles .mi:hover span { color: #ffffff !important; }
+#sc-home #tiles .mi:hover small { color: #cbd5e1 !important; }
+#sc-home #tiles .mi:active { transform: translate3d(3px, 0, 0) scale(0.985) !important; }
+
+/* Featured row (Ultimate Team) — calm tinted highlight, no loud borders */
+#sc-home #tiles .mi.pri {
+  margin: 4px 0 !important;
+  min-height: 50px !important;
+  padding: 11px 14px !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 18%, rgba(14, 22, 38, 0.92)) 0%, rgba(12, 19, 34, 0.65) 100%) !important;
+  border: 1px solid color-mix(in srgb, var(--acc) 36%, transparent) !important;
+}
+#sc-home #tiles .mi.pri span {
+  font-size: 16.5px !important;
+  font-weight: 900 !important;
+  font-style: italic !important;
+  color: var(--acc) !important;
+}
+#sc-home #tiles .mi.pri small { color: #dce7f5 !important; }
+#sc-home #tiles .mi.pri:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 26%, rgba(16, 26, 46, 0.95)) 0%, rgba(14, 22, 38, 0.85) 100%) !important;
+  border-color: var(--acc) !important;
+}
+
+/* Filtered tab views (fewer items) — spacious bold rows */
+#sc-home #tiles:not(.is-all) {
+  gap: 8px !important;
+  padding-top: 8px !important;
+}
+#sc-home #tiles:not(.is-all) .mi {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  min-height: 70px !important;
+  padding: 14px 18px !important;
+  background: rgba(12, 18, 32, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+#sc-home #tiles:not(.is-all) .mi span { font-size: 17px !important; }
+#sc-home #tiles:not(.is-all) .mi small { text-align: left !important; font-size: 12px !important; margin-top: 4px !important; }
+
+/* RIGHT STAGE BOTTOM-RIGHT SPOTLIGHT (#fc27Hero) — open pitch above! */
+#sc-home.menu-enter:not(.cb-interacted) .fc27-hero {
+  animation: fcSpotSlide 0.42s var(--fc-ease) 70ms both;
+}
+.fc27-hero {
+  grid-area: stage;
+  justify-self: end;
+  align-self: end;
+  width: min(404px, calc(100% - 56px));
+  margin: 0 max(82px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(160deg, rgba(10, 16, 28, 0.90) 0%, rgba(6, 10, 18, 0.95) 100%) !important;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.58) !important;
+  position: relative;
+  overflow: hidden;
+}
+.fc27-club { display: flex; align-items: center; gap: 14px; }
+.fc27-crest {
+  width: 56px !important;
+  height: 56px !important;
+  flex: 0 0 56px !important;
+  border-radius: var(--r-sm) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  display: grid;
+  place-items: center;
+}
+.fc27-club-name {
+  font-size: 21px !important;
+  font-weight: 800 !important;
+  font-style: italic !important;
+  line-height: 1.08 !important;
+  color: #ffffff !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fc27-club-meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.fc27-ovr {
+  clip-path: polygon(0 0, 100% 0, 100% 76%, 50% 100%, 0 76%);
+  padding: 3px 8px 5px !important;
+  background: var(--acc) !important;
+  color: var(--accT) !important;
+  font-size: 10.5px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+}
+.fc27-stars { color: #facc15 !important; font-size: 12px; }
+.fc27-code { color: var(--mut) !important; font-size: 11px; font-weight: 700; }
+
+.fc27-hero-actions { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; }
+#sc-home .fc27-cta {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 54px !important;
+  padding: 10px 14px !important;
+  border-radius: var(--r-sm) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  transition: transform 0.2s var(--fc-spring), box-shadow 0.2s ease, border-color 0.16s ease, background-color 0.16s ease !important;
+}
+#sc-home .fc27-cta::after, .mi.pri::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+  transform: translate3d(-150%, 0, 0) skewX(-22deg);
+  pointer-events: none;
+}
+#sc-home .fc27-cta:hover::after, .mi.pri:hover::after {
+  animation: fcSheen 0.62s var(--fc-ease);
+}
+#sc-home .fc27-cta.pri {
+  background: linear-gradient(135deg, #c6ff4f 0%, #8de80c 100%) !important;
+  color: var(--accT) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--acc) 26%, transparent) !important;
+}
+#sc-home .fc27-cta.pri:hover {
+  transform: translate3d(0, -3px, 0) !important;
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--acc) 38%, transparent) !important;
+}
+#sc-home .fc27-cta.pri:active { transform: scale(0.965) !important; }
+#sc-home .fc27-cta.sec {
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #f4f7fb !important;
+  min-height: 54px !important;
+}
+#sc-home .fc27-cta.sec:hover {
+  background: rgba(255, 255, 255, 0.11) !important;
+  border-color: var(--acc) !important;
+  transform: translate3d(0, -2px, 0) !important;
+}
+.fc27-cta b { font-size: 13.5px !important; font-weight: 800 !important; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.02em; }
+.fc27-cta small { font-family: var(--f) !important; font-size: 10.5px !important; font-weight: 400 !important; opacity: 0.8 !important; margin-top: 2px; }
+
+/* Slim OST strip docked cleanly at foot of left rail */
+.fc27-footer {
+  grid-area: footer;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 10px 18px max(16px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(6, 9, 17, 0.62);
+}
+.fc27-music {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: rgba(11, 16, 28, 0.88) !important;
+}
+.fc27-m-tag {
+  padding: 3px 7px !important;
+  border-radius: 3px !important;
+  background: color-mix(in srgb, var(--acc) 16%, transparent) !important;
+  color: var(--acc) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+}
+.fc27-m-info { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.fc27-m-title { font-family: var(--f) !important; font-size: 12px !important; font-weight: 600 !important; color: #f4f7fb !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc27-m-bpm { font-family: var(--f) !important; font-size: 10.5px !important; color: var(--mut) !important; white-space: nowrap; }
+#sc-home .fc27-m-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 4px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  transition: transform 0.14s var(--fc-ease), border-color 0.14s ease, color 0.14s ease !important;
+}
+#sc-home .fc27-m-btn:hover { border-color: var(--acc) !important; color: var(--acc) !important; transform: translate3d(0, -1px, 0); }
+#sc-home .fc27-m-btn.play.is-playing { background: var(--acc) !important; color: var(--accT) !important; border-color: transparent !important; }
+
+/* ================= 6. CRITICAL FIX: #cbFeatureModal (ALL MODES UNIFIED!) ================= */
+#cbFeatureModal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2600 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)) !important;
+  background: rgba(4, 7, 14, 0.86) !important;
+  animation: fcModalBackdrop 0.22s ease both !important;
+}
+#cbFeatureModal.hide {
+  display: none !important;
+}
+#cbFeatureModal .cbFeaturePanel {
+  width: min(1040px, 100%) !important;
+  max-height: min(88vh, 840px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(165deg, rgba(14, 21, 36, 0.99), rgba(8, 12, 22, 0.99)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  animation: fcModalSpring 0.34s var(--fc-ease) both !important;
+}
+.cbFeatureHead {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 18px 24px 16px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+  flex: 0 0 auto !important;
+}
+.cbFeatureHead h2 {
+  margin: 0 !important;
+  font-size: clamp(20px, 2.2vw, 26px) !important;
+  line-height: 1.15 !important;
+  color: #ffffff !important;
+}
+.cbFeatureClose {
+  width: 38px !important;
+  height: 38px !important;
+  flex: 0 0 38px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #f4f7fb !important;
+  font-family: var(--f) !important;
+  font-size: 20px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: transform 0.16s var(--fc-ease), border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease !important;
+}
+.cbFeatureClose:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  transform: scale(1.06) !important;
+}
+#cbFeatureContent {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 20px 24px 24px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: color-mix(in srgb, var(--acc) 35%, transparent) transparent !important;
+}
+#cbFeatureContent .help {
+  margin: 0 !important;
+  font-size: 13.5px !important;
+  line-height: 1.5 !important;
+  color: #b7c4d8 !important;
+}
+#cbFeatureContent label {
+  font-family: var(--f) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--mut) !important;
+  display: block !important;
+  margin-bottom: 5px !important;
+}
+/* Stop stretched 1440px giant button slabs inside modals */
+#cbFeatureContent > .mi,
+#cbFeatureContent .cbCreatorForm > .mi {
+  width: auto !important;
+  align-self: flex-start !important;
+  min-width: 190px !important;
+}
+#cbFeatureContent .uxRow.wrap {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  align-items: center !important;
+}
+#cbFeatureContent .uxRow.wrap .mi {
+  width: auto !important;
+  min-width: 150px !important;
+}
+
+/* Unified Mode Cards (Challenges, Arcade, Daily) */
+.cbModeGrid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) !important;
+  gap: 14px !important;
+  margin: 4px 0 !important;
+}
+.cbModeCard {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  padding: 18px !important;
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #131c30 0%, #0a101d 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  transition: transform 0.2s var(--fc-spring), border-color 0.16s ease, box-shadow 0.2s ease !important;
+  animation: fcCardPop 0.34s var(--fc-ease) both !important;
+}
+.cbModeCard:hover {
+  transform: translate3d(0, -3px, 0) !important;
+  border-color: var(--acc) !important;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5) !important;
+}
+.cbModeHead { display: flex !important; justify-content: space-between !important; align-items: center !important; gap: 10px !important; }
+.cbModeBadge {
+  font-family: var(--f) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 3px 8px !important;
+  border-radius: 4px !important;
+  background: color-mix(in srgb, var(--acc) 14%, transparent) !important;
+  color: var(--acc) !important;
+}
+.cbModeMeta {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px 12px !important;
+  font-size: 12.5px !important;
+  color: var(--mut) !important;
+}
+.cbModeMeta > * { white-space: nowrap; }
+.cbModeGoal { font-size: 13px !important; line-height: 1.45 !important; color: #c7d3e4 !important; }
+.cbFilterRow { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 12px !important; flex-wrap: wrap !important; }
+.cbFilterGroup { display: inline-flex !important; gap: 6px !important; padding: 4px !important; border-radius: var(--r-sm) !important; background: #080d18 !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; }
+.cbFilterChip {
+  padding: 7px 14px !important;
+  border-radius: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--mut) !important;
+  font-size: 12px !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+.cbFilterChip.on { background: var(--acc) !important; color: var(--accT) !important; }
+.cbRulePills { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; }
+.cbRulePill {
+  font-family: var(--f) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #cbd5e1 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+.cbRulePill + .cbRulePill::before { content: '· '; color: var(--acc); font-weight: 800; margin-right: 4px; }
+
+/* Custom Tournament Team Picker & Form Labels */
+.cbRow2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 14px !important; }
+.cbRow3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 12px !important; }
+#cbFeatureContent label:not(:has(input[type="checkbox"])),
+.cbCreatorForm label,
+.cbRow2 > label,
+.cbRow3 > label {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+  font-family: var(--f) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: #9db0ca !important;
+}
+#cbFeatureContent label > :is(input, select, textarea) {
+  width: 100% !important;
+  min-width: 0 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+#cbFeatureContent label > input[type="color"] {
+  height: 42px !important;
+  padding: 4px !important;
+  cursor: pointer !important;
+}
+.cbFeatureGrid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin: 4px 0 8px !important;
+}
+.cbFeatureGrid .mi {
+  width: 100% !important;
+  min-height: 62px !important;
+  justify-content: center !important;
+  align-items: center !important;
+  text-align: center !important;
+  padding: 12px 14px !important;
+}
+.cbStatItem .uxRow, .cbStatItem > div {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+.cbStatItem button {
+  min-width: 34px !important;
+  min-height: 34px !important;
+  border-radius: 6px !important;
+}
+#cbFeatureContent label:has(input[type="checkbox"]) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  font-family: var(--f) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: #e2e8f0 !important;
+  cursor: pointer !important;
+}
+#cbFeatureContent label:has(input[type="checkbox"]) input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  margin: 0 !important;
+  flex: 0 0 auto !important;
+  accent-color: var(--acc) !important;
+}
+.cbTourTeamCounter {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-radius: var(--r-sm) !important;
+  background: #090f1b !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  font-size: 13px !important;
+  flex: 0 0 auto !important;
+}
+.cbTourTeamGrid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)) !important;
+  grid-auto-rows: minmax(40px, auto) !important;
+  gap: 8px !important;
+  max-height: 290px !important;
+  min-height: 180px !important;
+  overflow-y: auto !important;
+  padding: 4px 2px !important;
+  flex: 0 0 auto !important;
+}
+.cbTourChip {
+  min-height: 40px !important;
+  padding: 9px 12px !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: #0d1424 !important;
+  color: #d8e2f0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  transition: transform 0.14s var(--fc-ease), border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease !important;
+}
+.cbTourChip:hover { border-color: rgba(255, 255, 255, 0.34) !important; transform: translate3d(0, -1px, 0) !important; }
+.cbTourChip.on {
+  background: color-mix(in srgb, var(--acc) 18%, #0e1626) !important;
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+}
+
+/* Club Creator Layout */
+.cbCreatorLayout {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr) !important;
+  gap: 20px !important;
+  align-items: start !important;
+}
+.cbCreatorPreview {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 20px 16px !important;
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(160deg, #131d33, #090e1a) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+.cbCreatorForm { display: flex !important; flex-direction: column !important; gap: 14px !important; }
+.cbStatAlloc { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 10px !important; }
+.cbStatItem {
+  padding: 12px !important;
+  border-radius: var(--r-sm) !important;
+  background: #0a101d !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  align-items: center !important;
+}
+
+/* Career & Profile inside #cbFeatureModal */
+.nxPanel, .c42ClubHeader, .cbDailyHero, .cbCareerTile, .c42Item, .cbClubRow {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #121b2f 0%, #0a101d 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  padding: 16px !important;
+}
+.c42ClubHeader, .cbDailyHero { border-top: 1px solid rgba(255, 255, 255, 0.16) !important; }
+.cbFeatureStat {
+  font-size: 13px !important;
+  color: var(--acc) !important;
+  font-weight: 600 !important;
+}
+
+/* ================= 7. WIDE BROADCAST SCREENS (.wcol) ================= */
+.scr.solid, .scr.solid.deco {
+  background:
+    radial-gradient(ellipse 78% 44% at 50% 0%, rgba(28, 56, 104, 0.28), transparent 64%),
+    #060911 !important;
+}
+.scr.over { background: rgba(4, 7, 14, 0.84) !important; }
+.wcol, .panel, #utReveal .utRevealPanel {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(165deg, rgba(13, 20, 35, 0.99), rgba(8, 12, 22, 0.99)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+#sc-tours .wcol, #sc-teams .wcol, #sc-hub .wcol, #sc-help .wcol,
+#sc-ut .wcol, #sc-training .wcol, #sc-net .wcol {
+  max-width: 1200px !important;
+  padding: 24px 28px !important;
+}
+.ttl, .panel h2 {
+  font-size: clamp(22px, 2.5vw, 30px) !important;
+  font-weight: 900 !important;
+  font-style: italic !important;
+  line-height: 1.12 !important;
+  color: #ffffff !important;
+  padding-right: 48px;
+}
+
+/* Global buttons (.mi, .uxb, .nxB) */
+.mi, .uxb, .nxB {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(180deg, #162238 0%, #0e1627 100%) !important;
+  color: #f4f7fb !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  padding: 10px 18px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+  transition: transform 0.18s var(--fc-spring), border-color 0.16s ease, background 0.16s ease, box-shadow 0.18s ease !important;
+}
+.mi:hover, .uxb:hover, .nxB:hover {
+  border-color: var(--acc) !important;
+  background: linear-gradient(180deg, #1f2f4d 0%, #141f35 100%) !important;
+  transform: translate3d(0, -2px, 0) !important;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48) !important;
+}
+.mi:active, .uxb:active, .nxB:active { transform: scale(0.965) !important; }
+.mi.pri, .uxb.pri, .nxB.pri {
+  background: linear-gradient(135deg, #c6ff4f 0%, #8de80c 100%) !important;
+  color: var(--accT) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--acc) 26%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+}
+.mi.pri:hover, .uxb.pri:hover, .nxB.pri:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--acc) 38%, transparent) !important;
+}
+
+/* ================= 8. TRAINING ARENA (#sc-training — FIX STAIRCASE!) ================= */
+#sc-training .hubbody {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  align-content: start !important;
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+}
+#sc-training .hubbody .ttl {
+  grid-column: 1 / -1 !important;
+  margin: 0 0 6px !important;
+  padding-bottom: 12px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+#sc-training .hubbody .cc {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 170px !important;
+  padding: 20px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+#sc-training .hubbody .cc b {
+  font-size: 19px !important;
+  font-weight: 800 !important;
+  font-style: italic !important;
+  color: #ffffff !important;
+}
+#sc-training .hubbody .cc small {
+  font-family: var(--f) !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+  color: var(--mut) !important;
+}
+#sc-training .tfoot {
+  display: flex !important;
+  justify-content: flex-start !important;
+  padding-top: 14px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+#sc-training .tfoot .mi { width: auto !important; min-width: 140px !important; }
+
+/* ================= 9. ONLINE ARENA (#sc-net — UNIFIED CONSOLE!) ================= */
+#sc-net .nxF {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  margin: 8px 0 12px !important;
+  font-family: var(--f) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #9db0ca !important;
+}
+#sc-net .nxTiles,
+#sc-net .nxAutoGrid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  margin: 12px 0 !important;
+}
+#sc-net .netJoinBar h3 {
+  margin: 0 0 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #e2e8f0 !important;
+}
+#sc-net .netJoinBar .nxRow {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
+}
+#sc-net .netJoinBar #nxRoomCodeIn {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+#sc-net .netJoinBar .nxB {
+  flex: 0 0 auto !important;
+  min-width: 112px !important;
+  min-height: 42px !important;
+}
+#sc-net .nxManualFall {
+  margin-top: 12px !important;
+  padding: 12px 14px !important;
+  border-radius: var(--r-sm) !important;
+  background: rgba(12, 18, 32, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+#sc-net .nxManualFall summary {
+  cursor: pointer !important;
+  font-family: var(--f) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: #cbd5e1 !important;
+}
+#sc-net .nxT {
+  width: 100% !important;
+  min-height: 124px !important;
+  padding: 20px !important;
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #131c30 0%, #0a101d 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  justify-content: center !important;
+  transition: transform 0.2s var(--fc-spring), border-color 0.16s ease, box-shadow 0.2s ease !important;
+}
+#sc-net .nxT:hover {
+  transform: translate3d(0, -3px, 0) !important;
+  border-color: var(--acc) !important;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5) !important;
+}
+#sc-net .nxHero {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #131d33, #090e1a) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  padding: 18px 20px !important;
+}
+#sc-net .tabs, #sc-net .nxTabs {
+  border-radius: var(--r-sm) !important;
+  background: #080d18 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  padding: 5px !important;
+  gap: 5px !important;
+  overflow-x: auto !important;
+  flex-wrap: nowrap !important;
+}
+#sc-net .tabs button, #sc-net .nxTabs button {
+  border-radius: 5px !important;
+  padding: 9px 14px !important;
+  font-size: 12px !important;
+}
+
+/* ================= 10. DUAL-COLUMN SETTINGS (#sc-settings) ================= */
+@media (min-width: 860px) {
+  #sc-settings .wcol {
+    max-width: 1140px !important;
+    height: min(86vh, 780px) !important;
+    margin: auto !important;
+    padding: 24px 28px !important;
+    display: grid !important;
+    grid-template-columns: 232px minmax(0, 1fr) !important;
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+    column-gap: 24px !important;
+    row-gap: 14px !important;
+  }
+  #sc-settings .ttl {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    margin: 0 !important;
+    padding-bottom: 12px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+  #sc-settings #setTabs {
+    grid-column: 1 !important;
+    grid-row: 2 / 4 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    padding: 6px !important;
+    border-radius: var(--r-md) !important;
+    background: #080d18 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    overflow-y: auto !important;
+  }
+  #sc-settings #setTabs button {
+    width: 100% !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    padding: 11px 14px !important;
+    min-height: 42px !important;
+    font-size: 13px !important;
+    border-radius: var(--r-sm) !important;
+    white-space: nowrap !important;
+  }
+  #sc-settings #setBody {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    padding-right: 10px !important;
+    padding-bottom: 14px !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: color-mix(in srgb, var(--acc) 38%, transparent) transparent !important;
+  }
+  #sc-settings .tfoot {
+    grid-column: 2 !important;
+    grid-row: 3 !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    padding-top: 12px !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: transparent !important;
+  }
+}
+
+/* Segmented Tabs (global unified look) */
+.tabs, #setTabs, #hubTabs, .utTabs, .kotabs, .utxSubtabs, .team-cats {
+  border-radius: var(--r-sm) !important;
+  background: #080d18 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  padding: 5px !important;
+  gap: 4px !important;
+}
+.tabs button, #setTabs button, #hubTabs button, .utTabs button,
+.kotabs button, .utxSubtabs button, .team-cats button {
+  border-radius: 5px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #96a8c2 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.15s var(--fc-ease) !important;
+}
+.tabs button:hover, #setTabs button:hover, #hubTabs button:hover, .utTabs button:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+.tabs button.on, #setTabs button.on, #hubTabs button.on, .utTabs button.on,
+.team-cats button.on, .kotabs button.on, .utxSubtabs button.on {
+  background: var(--acc) !important;
+  color: var(--accT) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--acc) 26%, transparent) !important;
+}
+.sg button, .sgg button, .stg button, .lf {
+  border-radius: 5px !important;
+  background: #10192b !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  font-family: var(--f) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  transition: transform 0.14s var(--fc-ease), border-color 0.14s ease, background-color 0.14s ease !important;
+}
+.sg button:hover, .sgg button:hover, .stg button:hover, .lf:hover { border-color: var(--acc) !important; }
+.sg button.on, .sgg button.on, .stg button.on, .lf.on {
+  background: var(--acc) !important;
+  color: var(--accT) !important;
+  border-color: transparent !important;
+}
+#sc-settings #setBody .opt, .opt {
+  border-radius: var(--r-sm) !important;
+  background: rgba(12, 19, 33, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+
+/* ================= 11. LEAGUES, CLUBS, TOURNAMENTS (ZERO-HOLE GRIDS) ================= */
+@media (min-width: 780px) {
+  .cb47LeagueGrid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 14px !important; }
+  .cb47LeagueGrid > .cb47LeagueCard { grid-column: span 2 !important; }
+  .cb47LeagueGrid > .cb47LeagueCard:nth-child(4),
+  .cb47LeagueGrid > .cb47LeagueCard:nth-child(5) { grid-column: span 3 !important; }
+
+  #sc-teams #teamGrid.tgrid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 12px !important; }
+  #sc-teams #teamGrid.tgrid .tc { min-width: 0 !important; padding: 12px 14px !important; }
+  #sc-teams #teamGrid.tgrid .tc b { font-size: 13.5px !important; line-height: 1.15 !important; white-space: normal !important; }
+}
+#teamInfo, #teamInfo.team-info-change {
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+  color: #dbe4f3 !important;
+}
+#teamInfo b { color: #ffffff !important; }
+
+.cb47LeagueCard, .tc, .cc {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #121c30 0%, #090e19 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-top: 2.5px solid var(--cb47-league, var(--tc, var(--acc))) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  transition: transform 0.2s var(--fc-spring), border-color 0.16s ease, box-shadow 0.2s ease !important;
+}
+.cb47LeagueCard:hover, .tc:hover, .cc:hover {
+  transform: translate3d(0, -4px, 0) !important;
+  border-color: var(--acc) !important;
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.56) !important;
+}
+.tc.sel {
+  background: color-mix(in srgb, var(--acc) 14%, #0f1829) !important;
+  border-color: var(--acc) !important;
+}
+#tourCards.cards { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important; gap: 12px !important; }
+@media (min-width: 1080px) {
+  #tourCards.cards { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+}
+.cc { min-height: 158px !important; padding: 18px 16px !important; justify-content: flex-end !important; }
+.cc b { font-size: 16px !important; font-weight: 800 !important; font-style: italic !important; line-height: 1.15 !important; }
+
+/* ================= 12. PAUSE (LEFT-ANCHORED OVER PITCH), END, HELP & ULTIMATE TEAM ================= */
+#sc-pause {
+  justify-content: flex-start !important;
+  align-items: center !important;
+  padding: 0 0 0 max(36px, env(safe-area-inset-left)) !important;
+  background: linear-gradient(90deg, rgba(4, 7, 14, 0.94) 0%, rgba(4, 7, 14, 0.78) 38%, rgba(4, 7, 14, 0.25) 100%) !important;
+}
+#sc-pause .panel {
+  width: min(420px, 90vw) !important;
+  max-width: 420px !important;
+  padding: 28px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  animation: fcRailSlide 0.28s var(--fc-ease) both !important;
+}
+#sc-pause .panel h2 {
+  text-align: left !important;
+  padding: 0 0 12px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  font-size: 32px !important;
+}
+.fc27-pause-main { width: 100% !important; min-height: 50px !important; font-size: 15px !important; text-transform: uppercase; }
+.fc27-pause-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 9px !important; }
+.fc27-pause-grid .mi { width: 100% !important; min-height: 45px !important; justify-content: center !important; text-align: center !important; }
+.fc27-pause-exit { border-color: rgba(248, 113, 113, 0.36) !important; color: #fecaca !important; }
+.fc27-pause-exit:hover { border-color: #f87171 !important; background: rgba(239, 68, 68, 0.18) !important; }
+
+#sc-help .hubbody { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; align-content: start !important; }
+#sc-help .hubbody .ttl { grid-column: 1 / -1 !important; margin: 0 0 4px !important; padding-bottom: 10px !important; border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important; }
+#sc-help .help { margin: 0 !important; padding: 15px 17px !important; border-radius: var(--r-sm) !important; background: rgba(12, 19, 33, 0.95) !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; font-size: 13.5px !important; line-height: 1.55 !important; }
+#sc-help .help b { color: var(--acc) !important; }
+
+#sc-ut {
+  z-index: 1250 !important;
+  background:
+    radial-gradient(ellipse 78% 44% at 50% 0%, rgba(28, 56, 104, 0.28), transparent 64%),
+    #060911 !important;
+}
+#sc-ut .wcol {
+  max-height: min(92vh, 840px) !important;
+  overflow-y: auto !important;
+  padding-bottom: 24px !important;
+}
+#sc-ut .uxBody {
+  padding-bottom: 14px !important;
+}
+.scr > .close, .scr > button.x {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: rgba(12, 18, 32, 0.94) !important;
+  color: #f4f7fb !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45) !important;
+  transition: border-color 0.16s ease, color 0.16s ease, transform 0.16s var(--fc-ease) !important;
+}
+.scr > .close:hover, .scr > button.x:hover {
+  border-color: var(--acc) !important;
+  color: var(--acc) !important;
+  transform: scale(1.06) !important;
+}
+#sc-ut .uxTop, #sc-ut .uxPitchWrap, .sbcSidebar, .sbcMain {
+  border-radius: var(--r-md) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  background: rgba(10, 15, 26, 0.96) !important;
+}
+#sc-ut .uxTile, #sc-ut .uxPanel {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(155deg, #131c30 0%, #0a101d 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  padding: 15px 16px !important;
+  min-height: 0 !important;
+  transition: transform 0.2s var(--fc-spring), border-color 0.16s ease, box-shadow 0.2s ease !important;
+}
+#sc-ut .uxTile:hover {
+  transform: translate3d(0, -3px, 0) !important;
+  border-color: var(--acc) !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5) !important;
+}
+#sc-ut .uxTile b { font-size: 15px !important; font-weight: 800 !important; }
+#sc-ut .uxStats { gap: 8px 12px !important; }
+#sc-ut .uxStats small { font-size: 10px !important; }
+
+/* ================= 13. TACTICS (#tacOv), DUEL (#cbMatchLoadV86) & IN-MATCH HUD ================= */
+#tacOv { background: radial-gradient(ellipse 80% 60% at 50% 22%, rgba(28, 56, 104, 0.36), rgba(4, 7, 14, 0.95) 72%) !important; }
+.kot {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(160deg, rgba(16, 25, 42, 0.96), rgba(8, 12, 22, 0.98)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+.cb86-ml-bottom {
+  border-radius: var(--r-md) !important;
+  background: linear-gradient(160deg, rgba(14, 21, 35, 0.97), rgba(7, 11, 19, 0.98)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+.cb86-ml-vs {
+  border-radius: var(--r-sm) !important;
+  background: linear-gradient(135deg, #c6ff4f, var(--acc2)) !important;
+  color: var(--accT) !important;
+  font-size: 18px !important;
+  font-weight: 900 !important;
+}
+
+#sb {
+  height: 46px !important;
+  border-radius: var(--r-sm) !important;
+  background: linear-gradient(180deg, #111a2e 0%, #080d18 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62) !important;
+  overflow: hidden;
+  animation: fcHudDrop 0.35s var(--fc-ease) both;
+}
+#sb .seg:not(.hide) { height: 100% !important; display: inline-flex !important; align-items: center !important; }
+#sbComp { background: #060a12 !important; color: var(--acc) !important; border-right: 1px solid rgba(255, 255, 255, 0.12) !important; font-size: 11px !important; padding: 0 12px !important; }
+#sb .seg > span.nm { height: 100% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; font-size: 13px !important; font-weight: 800 !important; color: #f4f7fb !important; border-bottom: 3px solid transparent !important; }
+#sb .nm.b { border-bottom-color: var(--c0, #3b82f6) !important; }
+#sb .nm.r { border-bottom-color: var(--c1, #ef4444) !important; }
+#sb .sc { min-width: 38px !important; height: 100%; display: inline-flex; align-items: center; justify-content: center; background: #060a12 !important; color: #ffffff !important; font-size: 21px !important; font-weight: 900 !important; border-left: 1px solid rgba(255, 255, 255, 0.08) !important; border-right: 1px solid rgba(255, 255, 255, 0.08) !important; }
+#sb .tm { min-width: 74px !important; height: 100%; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #c6ff4f 0%, #8de80c 100%) !important; color: var(--accT) !important; font-size: 14px !important; font-weight: 900 !important; }
+#chips { top: calc(max(10px, env(safe-area-inset-top)) + 54px) !important; gap: 5px !important; }
+.chip, .chip.chip-tac, .chip.chip-cam { border-radius: 5px !important; background: rgba(9, 14, 24, 0.92) !important; border: 1px solid rgba(255, 255, 255, 0.14) !important; font-family: var(--f) !important; font-size: 11px !important; font-weight: 600 !important; padding: 5px 10px !important; }
+.chip.chip-tac-live.on { background: color-mix(in srgb, var(--acc) 18%, transparent) !important; border-color: var(--acc) !important; color: var(--acc) !important; }
+#pz { border-radius: var(--r-sm) !important; background: linear-gradient(180deg, #111a2e 0%, #080d18 100%) !important; border: 1px solid rgba(255, 255, 255, 0.18) !important; transition: transform 0.16s var(--fc-ease), border-color 0.16s ease !important; }
+#pz:hover { border-color: var(--acc) !important; transform: translate3d(0, -1px, 0) !important; }
+#v21Radar { border-radius: 7px !important; border: 1px solid rgba(255, 255, 255, 0.22) !important; }
+#pName:not(.hide) { border-radius: var(--r-sm) !important; background: linear-gradient(90deg, rgba(8, 13, 22, 0.96), rgba(14, 22, 36, 0.94)) !important; border: 1px solid rgba(255, 255, 255, 0.14) !important; border-bottom: 2px solid var(--acc) !important; padding: 6px 14px !important; font-size: 12px !important; font-weight: 700 !important; }
+@media (min-width: 860px) and (min-height: 501px) {
+  #pName:not(.hide) { left: max(20px, env(safe-area-inset-left)) !important; bottom: max(18px, env(safe-area-inset-bottom)) !important; top: auto !important; transform: none !important; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #pName:not(.hide) { left: max(12px, env(safe-area-inset-left)) !important; bottom: max(10px, env(safe-area-inset-bottom)) !important; top: auto !important; transform: none !important; padding: 5px 11px !important; font-size: 11px !important; }
+}
+#center { font-size: clamp(44px, 7.6vw, 98px) !important; font-weight: 900 !important; font-style: italic !important; letter-spacing: -0.02em !important; text-shadow: 0 10px 36px rgba(0, 0, 0, 0.8), 0 0 2px #000 !important; animation: fcCenterPunch 0.36s var(--fc-spring) both !important; }
+#commentary { border-radius: var(--r-sm) !important; background: rgba(8, 13, 22, 0.96) !important; border: 1px solid rgba(255, 255, 255, 0.14) !important; border-bottom: 2px solid var(--acc) !important; font-family: var(--f) !important; font-size: 13px !important; font-weight: 600 !important; padding: 8px 18px !important; }
+.gb { border-radius: var(--r-md) !important; background: linear-gradient(135deg, rgba(12, 19, 34, 0.98), rgba(6, 10, 18, 0.99)) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; border-bottom: 3px solid var(--tc, var(--acc)) !important; animation: fcGoalSlide 0.38s var(--fc-spring) both !important; }
+#cbToastV72 { border-radius: var(--r-sm) !important; background: rgba(9, 14, 24, 0.98) !important; border: 1px solid var(--acc) !important; }
+
+/* Touch Controls */
+#tbtns .tbtn {
+  border: 1.5px solid rgba(255, 255, 255, 0.34) !important;
+  background: radial-gradient(circle, color-mix(in srgb, var(--bc) 42%, #0a101b) 0 60%, transparent 62%), conic-gradient(var(--acc) calc(var(--p, 0) * 1%), rgba(255, 255, 255, 0.16) 0) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.56) !important;
+}
+#tbtns .tbtn b { border-radius: 4px !important; background: rgba(6, 10, 17, 0.96) !important; border: 1px solid rgba(255, 255, 255, 0.18) !important; font-size: 9.5px !important; }
+#jbase { background: rgba(6, 10, 17, 0.56) !important; border: 1.5px solid rgba(255, 255, 255, 0.36) !important; }
+#jknob { background: #f4f7fb !important; border: 2.5px solid var(--acc) !important; }
+
+/* ================= 14. RESPONSIVE MOBILE & COMPACT LANDSCAPE ================= */
+@media (max-width: 1120px) {
+  .fc27-shell { grid-template-columns: 310px minmax(0, 1fr); }
+  #sc-home #wins.wins { display: none !important; }
+  .fc27-hero { margin-right: 24px; width: min(320px, calc(100% - 36px)); }
+  #sc-training .hubbody { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 899px) {
+  #sc-home { background: linear-gradient(180deg, rgba(5, 8, 15, 0.96) 0%, rgba(7, 12, 22, 0.94) 100%) !important; }
+  .fc27-shell {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)) !important;
+    gap: 10px !important;
+    overflow-y: auto !important;
+  }
+  .fc27-top {
+    flex: 0 0 auto !important;
+    flex-wrap: wrap !important;
+    gap: 8px 12px !important;
+    margin: calc(max(10px, env(safe-area-inset-top)) * -1) -12px 0 -12px !important;
+    padding: max(10px, env(safe-area-inset-top)) 12px 8px 12px !important;
+    min-height: 0 !important;
+  }
+  #sc-home .logo { font-size: clamp(20px, 5.4vw, 26px) !important; }
+  #sc-home .fc27-tabs { order: 3 !important; width: 100% !important; justify-content: flex-start !important; overflow-x: auto !important; scrollbar-width: none !important; gap: 4px !important; }
+  #sc-home .fc27-tabs::-webkit-scrollbar { display: none; }
+  #sc-home .fc27-tabs button { padding: 7px 11px !important; font-size: 11.5px !important; }
+  #sc-home .fc27-tabs button::after { bottom: 0 !important; }
+  .fc27-hero {
+    flex: 0 0 auto !important;
+    order: 2 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 14px !important;
+    gap: 10px !important;
+    align-self: stretch !important;
+    overflow: visible !important;
+  }
+  .fc27-deck {
+    flex: 0 0 auto !important;
+    order: 3 !important;
+    padding: 0 !important;
+    border-right: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+  #sc-home #tiles, #sc-home #tiles.is-all, #sc-home #tiles:not(.is-all) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  #sc-home #tiles .mi, #sc-home #tiles:not(.is-all) .mi {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    min-height: 52px !important;
+    padding: 9px 11px !important;
+    background: rgba(12, 18, 32, 0.88) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+  #sc-home #tiles .mi + .mi { border-top: 1px solid rgba(255, 255, 255, 0.1) !important; }
+  #sc-home #tiles .mi:hover { transform: translate3d(0, -1px, 0) !important; }
+  #sc-home #tiles.is-all .mi.pri, #sc-home #tiles.is-all .mi[data-a="training"] { grid-column: 1 / -1 !important; margin: 0 !important; }
+  #sc-home #tiles .mi span { font-size: 12.5px !important; }
+  #sc-home #tiles .mi small { font-size: 10.2px !important; text-align: left !important; margin-top: 2px !important; }
+  .fc27-footer {
+    flex: 0 0 auto !important;
+    order: 4 !important;
+    padding: 6px 60px 6px 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    background: transparent !important;
+  }
+  #sc-pause { justify-content: center !important; padding: 16px !important; }
+  .fc27-pause-grid, #sc-help .hubbody, #sc-training .hubbody, #sc-net .nxTiles, #sc-net .nxAutoGrid,
+  .cbCreatorLayout, .cbRow2, .cbRow3, .cbStatAlloc { grid-template-columns: 1fr !important; }
+  .cbFeatureGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 520px) {
+  .fc27-hero-actions { grid-template-columns: 1fr !important; }
+  .fc27-m-bpm { display: none !important; }
+  #cbFeatureModal { padding: 10px !important; }
+  #cbFeatureContent { padding: 14px !important; }
+}
+@media (max-width: 859px), (max-height: 500px) {
+  #sb { height: 38px !important; }
+  #sb .seg > span.nm { padding: 0 9px !important; font-size: 11px !important; }
+  #sb .sc { min-width: 28px !important; font-size: 17px !important; }
+  #sb .tm { min-width: 58px !important; font-size: 11.5px !important; }
+  #chips { top: calc(max(8px, env(safe-area-inset-top)) + 46px) !important; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #sc-home {
+    background:
+      linear-gradient(90deg, rgba(6, 9, 17, 0.94) 0%, rgba(6, 9, 17, 0.84) 28%, rgba(6, 9, 17, 0.18) 52%, rgba(6, 9, 17, 0.08) 100%) !important;
+  }
+  .fc27-shell {
+    display: grid !important;
+    grid-template-columns: 248px minmax(0, 1fr) !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+    grid-template-areas: "top top" "deck stage" !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+  }
+  .fc27-top {
+    flex-wrap: nowrap !important;
+    margin: 0 !important;
+    padding: 6px 14px !important;
+    min-height: 44px !important;
+  }
+  #sc-home .fc27-tabs { order: 0 !important; width: auto !important; }
+  .fc27-deck { padding: 6px 10px 8px 14px !important; overflow-y: auto !important; border-right: 1px solid rgba(255,255,255,0.08) !important; }
+  #sc-home #tiles, #sc-home #tiles.is-all, #sc-home #tiles:not(.is-all) { display: flex !important; flex-direction: column !important; gap: 2px !important; }
+  #sc-home #tiles .mi, #sc-home #tiles:not(.is-all) .mi { min-height: 34px !important; padding: 5px 10px !important; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; }
+  #sc-home #tiles .mi small { display: none !important; }
+  .fc27-hero { grid-area: stage !important; width: min(290px, calc(100% - 24px)) !important; margin: 0 56px 12px 12px !important; padding: 12px !important; justify-self: end !important; align-self: end !important; }
+  .fc27-footer { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sc-home *, #tacOv *, #hud *, #cbFeatureModal *, .mi, .tc, .cc, .cb47LeagueCard, .wcol, .panel {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

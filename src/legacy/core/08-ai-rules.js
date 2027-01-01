@@ -9,7 +9,12 @@ function classifyShot(team) {
   return off < GH / 2 + 4 ? 2 : off < GH / 2 + 90 ? 1 : 0;
 }
 let sayT = 0, sayTO = 0;
-function say() {}
+function say(key, force) {
+  if (!settings.comment || (!force && clock < sayT)) return; const arr = LINES[key]; if (!arr) return;
+  const el = $('commentary'); if (!el) return;
+  el.textContent = pick(arr); el.classList.add('on'); sayT = clock + 150;
+  clearTimeout(sayTO); sayTO = setTimeout(() => el.classList.remove('on'), 2700);
+}
 function legSide(c) { return (wx(ball.x) - wx(c.x)) * Math.sin(c.ang) + (wz(ball.y) - wz(c.y)) * Math.cos(c.ang) > 0 ? 0 : 1; }
 function recordPassStreakV63(team) {
   if (!stats || !stats.passStreak) return;

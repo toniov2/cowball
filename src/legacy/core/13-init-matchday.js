@@ -487,23 +487,63 @@ const cbShowcase3DV87 = (() => {
 })();
 window.__cbShowcase3DV87 = cbShowcase3DV87;
 
-function initStepV28() {
-  return Promise.resolve();
+function initStepV28(pct, idx) {
+  const sp = document.getElementById('splash');
+  if (sp) {
+    const lsMod = getLoadingModV86();
+    const L = INIT_LBL_V28[settings.lang] || INIT_LBL_V28.ru;
+    const info = (lsMod && typeof lsMod.getBootStageInfo === 'function')
+      ? lsMod.getBootStageInfo(settings.lang, pct, idx)
+      : {
+          pct: Math.max(0, Math.min(100, Math.round(Number(pct) || 0))),
+          stageText: L[Math.max(0, Math.min(L.length - 1, idx | 0))],
+          tip: INIT_TIPS_V86[(idx | 0) % INIT_TIPS_V86.length]
+        };
+    sp.classList.remove('cb86-sp-hide');
+    sp.innerHTML =
+      `<div class="cb86-sp-wrap">` +
+        `<div class="cb86-sp-crest">${COWBALL_CREST_SVG_V86}</div>` +
+        `<div class="cb86-sp-brand"><span>COW<em>BALL</em></span><b>27</b></div>` +
+        `<div class="cb86-sp-bar spbar"><i style="width:${info.pct}%"></i></div>` +
+        `<div class="cb86-sp-stage">${cbEsc(info.stageText)} · ${info.pct}%</div>` +
+        `<div class="cb86-sp-tip">${cbEsc(info.tip)}</div>` +
+      `</div>`;
+  }
+  return new Promise(res => { let done = false; const f = () => { if (!done) { done = true; res(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 80); });
 }
 
-function finishSplashV86() {
+function finishSplashV86(immediate) {
   const sp = $('splash');
-  if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+  if (!sp || !sp.parentNode) return;
+  if (immediate || settings.uiAnim === 'off') {
+    sp.parentNode.removeChild(sp);
+    return;
+  }
+  sp.classList.add('cb86-sp-hide');
+  setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 360);
 }
 
 function playLaunchIntroV86(onComplete) {
-  finishSplashV86(false);
-  if (typeof onComplete === 'function') onComplete();
-  return;
+  const lsMod = getLoadingModV86();
+  const autostart = new URLSearchParams(location.search).get('autostart') === '1';
+  const prefersReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const plan = (lsMod && typeof lsMod.computeLaunchIntroPlan === 'function')
+    ? lsMod.computeLaunchIntroPlan({ autostart, prefersReducedMotion: prefersReduced, uiAnim: settings.uiAnim })
+    : {
+        play: !autostart && !prefersReduced && settings.uiAnim !== 'off' && settings.uiAnim !== 'reduced',
+        durationMs: 3600,
+        wipeStartMs: 3060,
+        skipUnlockMs: 240
+      };
+  if (!plan.play) {
+    finishSplashV86(false);
+    if (typeof onComplete === 'function') onComplete();
+    return;
+  }
 
   const copy = (lsMod && typeof lsMod.getLoadingCopy === 'function')
     ? lsMod.getLoadingCopy(settings.lang)
-    : { skipLabel: 'Пропустить', editionLabel: 'MATCHDAY 3D EDITION', introTagline: 'ГЛАВНЫЙ СТАДИОН · ЗВЕЗДА КЛУБА · КИКОФФ 27' };
+    : { skipLabel: 'Пропустить', editionLabel: 'СЕЗОН 27', introTagline: 'Арена готова к матчу' };
 
   const myClub = teamById(settings.myTeam) || TEAMS[0];
   const oldLoad = document.getElementById('cbMatchLoadV86');
@@ -534,6 +574,7 @@ function playLaunchIntroV86(onComplete) {
       `</div>` +
       `<div class="cb86-intro-wipe"></div>` +
     `</div>`;
+  document.body.classList.add('cb-intro-active');
   document.body.appendChild(ov);
   finishSplashV86(true);
 
@@ -561,7 +602,10 @@ function playLaunchIntroV86(onComplete) {
     cbShowcase3DV87.stop();
     if (typeof onComplete === 'function') onComplete();
     ov.classList.add(fastSkip ? 'cb86-intro-skip-exit' : 'cb86-intro-done-exit');
-    setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); }, fastSkip ? 190 : 380);
+    setTimeout(() => {
+      document.body.classList.remove('cb-intro-active');
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }, fastSkip ? 190 : 380);
   };
 
   const armIntroTimers = () => {
@@ -607,7 +651,7 @@ function playLaunchIntroV86(onComplete) {
 
 window.__cbMatchLoadHoldUntilV86 = 0;
 let _cbMatchLoadCleanupV86 = null;
-function showMatchLoadingScreenV86() {
+function showMatchLoadingScreenV86(cfg) {
   if (typeof _cbMatchLoadCleanupV86 === 'function') {
     try { _cbMatchLoadCleanupV86(); } catch (_) {}
     _cbMatchLoadCleanupV86 = null;
@@ -616,7 +660,7 @@ function showMatchLoadingScreenV86() {
   if (old && old.parentNode) old.parentNode.removeChild(old);
   cbShowcase3DV87.stop();
   window.__cbMatchLoadHoldUntilV86 = 0;
-  return;
+  if (settings.uiAnim === 'off' || new URLSearchParams(location.search).get('autostart') === '1') return;
 
   const tA = (cfg && cfg.tA) || sideTeam[0] || TEAMS[0];
   const tB = (cfg && cfg.tB) || sideTeam[1] || TEAMS[1];
@@ -624,7 +668,7 @@ function showMatchLoadingScreenV86() {
   const stadLbl = STADIUM_LABELS_V77[settings.stadium] || STADIUM_LABELS_V77.classic;
   const wLbl = WEATHER_LABELS_V70[(curEnv && curEnv.weather) || settings.weather] || WEATHER_LABELS_V70.clear;
   const tLbl = TOD_LABELS_V77[(curEnv && curEnv.tod) || settings.tod] || TOD_LABELS_V77.day;
-  const fmtLbl = `${Number(cfg.size || settings.size || 5)}×${Number(cfg.size || settings.size || 5)}`;
+  const fmtLbl = `${Number((cfg && cfg.size) || settings.size || 5)}×${Number((cfg && cfg.size) || settings.size || 5)}`;
   const model = (lsMod && typeof lsMod.buildMatchLoadingModel === 'function')
     ? lsMod.buildMatchLoadingModel({
         lang: settings.lang,
@@ -698,6 +742,7 @@ function showMatchLoadingScreenV86() {
     window.removeEventListener('keydown', onKey, true);
     ov.removeEventListener('click', closeLoader);
     ov.classList.add('is-exit');
+    if (typeof applyUIState === 'function') applyUIState();
     setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 240);
   };
   _cbMatchLoadCleanupV86 = closeLoader;
@@ -733,24 +778,33 @@ function showMatchLoadingScreenV86() {
 
 async function init() {
  try {
-  document.body.dataset.rawState = 'play';
-  document.body.dataset.state = 'play';
+  const autostart = new URLSearchParams(location.search).get('autostart') === '1';
+  document.body.dataset.rawState = 'menu';
+  document.body.dataset.state = 'title';
   await initStepV28(5, 0); resizeGL(); window.addEventListener('resize', () => { resizeGL(); applyControlsLayout(); applyUIState(); });
   applyControlsLayout(); bindInput(); setBallStyle(settings.ballStyle);
   applyVisualFilters(); camera.fov = settings.cameraFov; camera.updateProjectionMatrix();
   await initStepV28(30, 1); buildStands(); cbInstallFieldStageV19(); applyEnv(settings.tod, settings.weather);
   if (settings.comp && settings.comp.done) { settings.comp = null; }
-  await initStepV28(88, 3);
+  if (!settings.myTeam || !teamById(settings.myTeam)) settings.myTeam = TEAMS[0].id;
+  await initStepV28(70, 2); enterMenuScene();
+  if (!__cbIsSoftwareGl && typeof renderer.compile === 'function') { try { renderer.compile(scene, camera); } catch (_) {} }
+  await initStepV28(92, 3);
   if (window.CowballModules?.ready) attachModulesV72();
   else window.addEventListener('cowball-modules-ready', attachModulesV72, { once: true });
   resizeGL._sceneReady = true;
-  finishSplashV86(false);
-  const tA = teamById(settings.myTeam) || TEAMS[0];
-  const tB = TEAMS.find(t => t.id !== tA.id) || TEAMS[1];
-  settings.tutDone = true;
-  setScreen(null);
-  startMatch({ tA, tB, size: settings.size || 5, versus: false, ko: false, comp: false, noTactics: true, skipIntro: true });
-  try { syncScene(0); renderer.render(scene, camera); } catch (_) {}
+  renderHome();
+  if (autostart) {
+    finishSplashV86(true);
+    const tA = teamById(settings.myTeam) || TEAMS[0];
+    const tB = TEAMS.find(t => t.id !== tA.id) || TEAMS[1];
+    settings.tutDone = true;
+    setScreen(null);
+    startMatch({ tA, tB, size: settings.size || 5, versus: false, ko: false, comp: false, noTactics: true, skipIntro: true });
+    applyUIState();
+  } else {
+    playLaunchIntroV86(() => show('home'));
+  }
   requestAnimationFrame(loop);
   if (window.__TEST) window.__cowball = { settings, ACT, get state() { return state; }, cows, pens, openTeams, teamGo, get comp() { return comp; }, setComp(c) { comp = c; }, renderHub, finishComp, enterHub, renderHome, show, get screen() { return screen; }, get ut() { return window.CowballModules?.ut?.getState?.(); }, renderUT: () => window.CowballModules?.ut?.render?.(), utOpenPack: p => window.CowballModules?.ut?.actions?.utPack?.({ v: p }), utAutoLineup: () => window.CowballModules?.ut?.utAutoLineup?.(), renderer, scene, camera, ball, wx, wz, onSettingChanged, applyEnv, syncScene };
  } catch (e) { setTimeout(() => { throw e; }, 0); }

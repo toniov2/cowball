@@ -3,16 +3,242 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<title>Cowball</title>
-<meta name="description" content="Cowball — 3D football game with cows.">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="application-name" content="Cowball">
+<title>Cowball — 3D футбол с коровами</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<meta name="description" content="Cowball — 3D football game with cows: quick matches, tournaments, club career, Ultimate Team, and local/online multiplayer.">
 <meta property="og:title" content="Cowball">
-<meta property="og:description" content="Cowball — 3D football game with cows.">
+<meta property="og:description" content="Cowball — 3D football game with cows: quick matches, tournaments, club career, Ultimate Team, and local/online multiplayer.">
 <meta property="og:type" content="website">
-<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}#gl{display:block;width:100%;height:100%;touch-action:none}</style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+
+<div id="hud" class="hide">
+  <div id="sb">
+    <div class="seg comp hide" id="sbComp"><span></span></div>
+    <div class="seg"><span class="nm b" id="nA">БУР</span></div>
+    <div class="seg sc"><span id="s0">0</span></div>
+    <div class="seg tm"><span id="tm">1:30</span></div>
+    <div class="seg sc"><span id="s1">0</span></div>
+    <div class="seg"><span class="nm r" id="nB">РОГ</span></div>
+  </div>
+  <div id="chips"></div>
+  <div id="fps" class="hide"></div>
+  <div id="cbShotMeter" class="hide" aria-hidden="true">
+    <div class="cbShotTrack">
+      <div class="cbShotSweet"></div>
+      <div id="cbShotFill" class="cbShotFill"></div>
+    </div>
+    <span id="cbShotLabel">СИЛА УДАРА</span>
+  </div>
+  <button id="pz" data-a="pause" aria-label="Пауза"><i></i><i></i></button>
+</div>
+<div id="center"></div>
+<div id="banner"></div>
+<div id="commentary"></div>
+<div id="vig"></div><div id="flashFx"></div>
+<div id="cbCinema" class="hide" aria-hidden="true"><div class="cbCinemaBar top"></div><div class="cbCinemaBar bot"></div></div>
+<div id="pName" class="hide"></div>
+<div id="replayTag" class="hide">ПОВТОР <input type="range" id="replayScrubV57" min="0" max="100" value="0" step="1" aria-label="Позиция повтора"><span id="replayTimeV57">0.0с</span> <button data-a="replayCamera">Камера</button> <button data-a="replayShareGoal">📤 Код</button> <button data-a="skipreplay">Пропустить</button><span style="font-size:11px;opacity:.72;margin-left:4px">Пробел пауза · ←/→ кадр · 1/2/3 скорость</span></div>
+<div id="skipTag" class="hide"><button data-a="skipintro">Пропустить ▶</button></div>
+<div id="jbase"><div id="jknob"></div></div>
+<div id="tbtns" class="hide">
+  <button class="tbtn" id="bKick"><i>⚽</i><b>УДАР</b></button>
+  <button class="tbtn" id="bPass"><i>➚</i><b>ПАС</b></button>
+  <button class="tbtn" id="bSprint"><i>⚡</i><b>РЫВОК</b></button>
+  <button class="tbtn" id="bSwitch"><i>⇄</i><b>СМЕНА</b></button>
+  <button class="tbtn" id="bCross"><i>⤴</i><b>НАВЕС</b></button>
+  <button class="tbtn" id="bGkRush"><i>🧤</i><b>ВЫХОД</b></button>
+</div>
+<div id="hint">Веди пальцем слева</div>
+
+<div id="penhud" class="hide">
+  <div id="pA">БУР</div><div class="dots" id="pdA"></div><div class="mid">ПЕНАЛЬТИ</div><div class="dots" id="pdB"></div><div id="pB">РОГ</div>
+</div>
+<div id="penui" class="hide">
+  <div id="reticle" class="hide"></div>
+  <div id="penmsg"></div>
+  <div id="powbar" class="hide"><div id="powzone"></div><div id="powfill"></div></div>
+  <div id="dive" class="hide">
+    <button data-a="dive" data-v="-1">← Влево</button><button data-a="dive" data-v="0">Центр</button><button data-a="dive" data-v="1">Вправо →</button>
+  </div>
+</div>
+
+<!-- Главное меню (FC 27 Full-Viewport Broadcast Console) -->
+<div class="scr hide" id="sc-home">
+  <div class="fc27-shell">
+    <header class="fc27-top">
+      <div class="fc27-brand">
+        <div class="fc27-logo-wrap">
+          <h1 class="logo">COW<em>BALL</em></h1>
+          <span class="fc27-season"><i>27</i></span>
+        </div>
+      </div>
+      <nav class="fc27-tabs" id="fc27Tabs" role="tablist" aria-label="Разделы"></nav>
+      <div class="fc27-top-right">
+        <div class="wins" id="wins"></div>
+        <div class="fc27-utils">
+          <button type="button" class="fc27-util" data-a="settings" aria-label="Настройки" title="Настройки">⚙</button>
+          <button type="button" class="fc27-util" data-a="help" aria-label="Как играть" title="Как играть">?</button>
+        </div>
+      </div>
+    </header>
+    <div class="fc27-stage-spacer" aria-hidden="true"></div>
+    <section class="fc27-dock" aria-label="Игровой хаб">
+      <div class="fc27-hero" id="fc27Hero"></div>
+      <div class="fc27-deck">
+        <div class="tiles" id="tiles"></div>
+      </div>
+    </section>
+    <footer class="fc27-footer">
+      <div class="fc27-music" id="fc27MusicBar">
+        <span class="fc27-m-tag">OST</span>
+        <div class="fc27-m-info">
+          <span class="fc27-m-title">Выход на газон</span>
+          <span class="fc27-m-bpm">122 BPM</span>
+        </div>
+        <div class="fc27-m-ctrl">
+          <button type="button" class="fc27-m-btn" data-a="musicPrev" aria-label="Предыдущий трек">‹</button>
+          <button type="button" class="fc27-m-btn play" data-a="musicToggle" aria-label="Включить музыку">▶</button>
+          <button type="button" class="fc27-m-btn" data-a="musicNext" aria-label="Следующий трек">›</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- Выбор турнира -->
+<div class="scr hide solid" id="sc-training"></div>
+<div class="scr hide solid" id="sc-trainres"></div>
+
+<div class="scr hide solid deco" id="sc-tours">
+  <div class="wcol">
+    <h1 class="ttl">Турниры</h1>
+    <div class="sub" style="margin-top:0">Выбери соревнование. Играешь за свою команду, остальные матчи считает игра.</div>
+    <div class="cards" id="tourCards"></div>
+    <div class="tfoot"><button class="mi" data-a="home">Назад</button></div>
+  </div>
+</div>
+
+<!-- Выбор команды -->
+<div class="scr hide solid deco" id="sc-teams">
+  <div class="wcol">
+    <h1 class="ttl" id="teamsTitle">Выбери команду</h1>
+    <div class="tgrid" id="teamGrid"></div>
+    <div id="matchupPreview" class="matchup-preview hide" aria-live="polite"></div>
+    <div class="tfoot">
+      <button class="mi" data-a="teamback">Назад</button>
+      <div id="teamInfo"></div>
+      <button class="mi pri" data-a="teamgo" id="teamGo">Дальше</button>
+    </div>
+  </div>
+</div>
+
+<!-- Турнирный хаб -->
+<div class="scr hide solid deco" id="sc-hub">
+  <div class="wcol">
+    <h1 class="ttl" id="hubTitle"></h1>
+    <div class="tabs" id="hubTabs"></div>
+    <div class="hubbody" id="hubBody"></div>
+    <div class="hubbtns" id="hubBtns"></div>
+  </div>
+</div>
+
+<!-- Настройки -->
+<div class="scr hide solid" id="sc-settings">
+  <div class="wcol">
+    <h1 class="ttl">Настройки</h1>
+    <div class="tabs" id="setTabs"></div>
+    <div class="hubbody" id="setBody"></div>
+    <div class="tfoot"><button class="mi pri" data-a="setback">Готово</button></div>
+  </div>
+</div>
+
+<!-- Гардероб -->
+<div class="scr hide" id="sc-ward" style="background:linear-gradient(90deg,rgba(15,17,21,.96) 0%,rgba(15,17,21,.84) 55%,rgba(15,17,21,0) 85%)">
+  <div class="col"><div class="in">
+    <h1 class="ttl">Гардероб</h1>
+    <div id="wardBody"></div>
+    <button class="mi pri" data-a="home" style="margin-top:10px">Готово</button>
+  </div></div>
+</div>
+
+<!-- Ultimate Team 2.0 -->
+<div class="scr hide solid deco" id="sc-ut"><div class="wcol uxWrap"><div class="ux" id="uxRoot"></div></div></div>
+<div id="utReveal" class="hide"></div>
+
+<!-- Об авторе -->
+<div class="scr hide solid deco" id="sc-author">
+  <div class="wcol"><div style="margin:auto 0;max-width:560px">
+    <h1 class="logo">COW<em>BALL</em></h1>
+    <div class="sub">Версия <span id="verTxt"></span></div>
+    <p class="help">Автор: <b id="authName"></b></p>
+    <p class="help">Ник: <b id="authHandle"></b></p>
+    <div id="authLinks"></div>
+    <p class="help" style="color:var(--mut)">Сделано с помощью ИИ Claude. Без рекламы, без интернета во время игры (кроме загрузки движка).</p>
+    <button class="mi pri" data-a="home" style="max-width:240px">Назад</button>
+  </div></div>
+</div>
+
+<!-- Как играть -->
+<div class="scr hide solid" id="sc-help">
+  <div class="wcol"><div class="hubbody">
+    <h1 class="ttl">Как играть</h1>
+    <p class="help"><b>Движение:</b> на сенсорном экране — стик слева; на ПК — <b>WASD</b> или <b>Стрелки</b> (в камере Pro — относительно камеры).</p>
+    <p class="help"><b>МУ / Удар (Пробел):</b> с мячом — удар (удержание задаёт силу, быстрый тап — плотный низовой, <b>Z / Ctrl + Пробел</b> — кручёный, <b>E + Пробел</b> — переброс, <b>Пробел → E</b> в момент замаха — <b>ложный замах</b>). Без мяча — <b>подкат</b>.</p>
+    <p class="help"><b>ПАС и владение:</b> <b>E</b> — пас / отбор · <b>Q / Z + E</b> — <b>стенка 1-2</b> (пасующий сразу забегает) · <b>F / Shift+E</b> — вразрез · <b>Shift+F / Z+F</b> — <b>заброс верхом</b> · <b>R</b> — навес · <b>X / Alt</b> — <b>укрыть мяч корпусом</b> · <b>Shift</b> (×2) — рывок и финт.</p>
+    <p class="help"><b>Смена и тактика:</b> <b>Q / Tab</b> (+ движение) или <b>клик по полю</b> — смена игрока · <b>1–4 / T</b> — тактика · <b>G / 5</b> — офсайдная ловушка · <b>H / 6</b> — высокий прессинг · <b>C</b> — камера · <b>M</b> — статистика · <b>P / Esc</b> — пауза. Пенальти (вратарь): <b>A / W / D</b> или <b>Стрелки</b>.</p>
+    <p class="help"><b>Бонусы на поле:</b> сено — ускорение, колокольчик — замораживает соперников, молоко — сверхудар.</p>
+    <p class="help">Вратарь — компьютер. С включёнными футбольными правилами появляются офсайды, фолы, карточки, угловые, вбрасывания и удары от ворот. Геймпад поддерживается.</p>
+  </div>
+  <div class="tfoot"><button class="mi pri" data-a="home">Понятно</button></div></div>
+</div>
+
+<!-- Обучение (первый матч) -->
+<div class="scr hide over" id="sc-tut">
+  <div class="panel">
+    <h2>Быстрое обучение</h2>
+    <p class="help" style="text-align:left"><b>1.</b> Веди пальцем слева — корова бежит.<br><b>2.</b> «МУ» — удар, держи для силы.<br><b>3.</b> «ПАС» — отдать партнёру.<br><b>4.</b> «РЫВОК» — ускорение, силы быстро кончаются.<br><b>5.</b> Игрок меняется сам — ты всегда рядом с мячом.</p>
+    <button class="mi pri" data-a="tutok">Понятно, играем</button>
+  </div>
+</div>
+
+<!-- Пауза -->
+<div class="scr hide over" id="sc-pause">
+  <div class="panel">
+    <h2>Пауза</h2>
+    <button class="mi pri fc27-pause-main" data-a="resume">Продолжить</button>
+    <div class="fc27-pause-grid">
+      <button class="mi" data-a="pausesettings">Настройки</button>
+      <button class="mi" id="pauseWeatherBtn" data-a="cyclePauseWeather">Погода: Авто</button>
+      <button class="mi" data-a="matchStats">Статистика [M]</button>
+      <button class="mi" data-a="smartSub">Умная замена</button>
+      <button class="mi" data-a="substitutions">Замены и состав</button>
+      <button class="mi" data-a="photoMode">Фоторежим</button>
+      <button class="mi" data-a="restart">Начать заново</button>
+      <button class="mi fc27-pause-exit" data-a="tomenu">В меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- Конец матча -->
+<div class="scr hide over" id="sc-end">
+  <div class="panel">
+    <div id="endBody"></div>
+    <div id="endBtns"></div>
+  </div>
+</div>
+
+<div class="scr hide" id="sc-net"><div class="wcol nxWrap"><div class="ttl">Игра по сети</div><div id="netBody"></div></div></div>
+<div id="brandMark"></div>
+<div id="splash">Cowball · загрузка…</div>
+<div id="rot">Поверни телефон горизонтально</div>
+
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

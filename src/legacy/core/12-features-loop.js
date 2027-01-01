@@ -11,8 +11,29 @@ let ruleFouls = new WeakMap();
 let offsidePhase = null, ruleModalState = null, nextFoulClock = 0, ruleIgnoreOffsideUntil = 0;
 function cbEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 let _modalCloseTimerV85 = 0;
-function cbOpenModal(kind){featureModalState={kind};}
-function cbCloseModal(){const k=featureModalState&&featureModalState.kind;featureModalState=null;if(k==='photo')photoModeState.active=false;}
+function cbOpenModal(kind, title, body, closeAllowed = true) {
+  featureModalState = { kind };
+  let host = $('cbFeatureModal');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'cbFeatureModal';
+    document.body.appendChild(host);
+  }
+  host.classList.remove('hide');
+  host.innerHTML = `<div class="cbFeaturePanel" role="dialog" aria-modal="true"><div class="cbFeatureHead"><h2>${title}</h2><button class="cbFeatureClose" data-a="featureClose" aria-label="Закрыть" ${closeAllowed ? '' : 'style="display:none"'}>×</button></div><div id="cbFeatureContent">${body}</div></div>`;
+  const first = host.querySelector('button:not([disabled])');
+  if (first) first.focus({ preventScroll: true });
+}
+function cbCloseModal() {
+  const k = featureModalState && featureModalState.kind;
+  featureModalState = null;
+  const host = $('cbFeatureModal');
+  if (host) {
+    host.classList.add('hide');
+    host.innerHTML = '';
+  }
+  if (k === 'photo') photoModeState.active = false;
+}
 function resetRuleStats(){Object.keys(ruleStats).forEach(k=>{if(Array.isArray(ruleStats[k]))ruleStats[k].fill(0);});ruleFouls=new WeakMap();offsidePhase=null;ruleModalState=null;nextFoulClock=0;ruleIgnoreOffsideUntil=0;matchSubsUsed=0;subSelectOut=null;genericBench=[];}
 let _restartAutoTimerV96=0;
 function cbShowRestart(type,team,x,y,reason,offender=null){
@@ -708,7 +729,20 @@ function adaptQuality(now, dt) {
   }
 }
 let _fixedLoopV72 = null;
-function showToastV72() {}
+function showToastV72(msg) {
+  let el = document.getElementById('cbToastV72');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'cbToastV72';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = String(msg || '');
+  el.classList.add('on');
+  clearTimeout(showToastV72.timer);
+  showToastV72.timer = setTimeout(() => el.classList.remove('on'), 2400);
+}
 function attachModulesV72() {
   const mods = window.CowballModules;
   if (!mods || mods._coreAttachedV72) return;
@@ -821,12 +855,14 @@ function scheduleLoopV87(delayMs) {
   }
 }
 function wakeLoopNowV87() {
+  const hadSwPoll = !!(_swPollTimerV87 || _swPendingSyncV87);
   _cancelSwPollV87();
   if (_swLoopTimerV87) {
     clearTimeout(_swLoopTimerV87);
     _swLoopTimerV87 = 0;
+    _loopPendingV87 = true;
     requestAnimationFrame(loop);
-  } else if (!_loopPendingV87) {
+  } else if (hadSwPoll || !_loopPendingV87) {
     _loopPendingV87 = true;
     requestAnimationFrame(loop);
   }

@@ -588,7 +588,52 @@ const _RESTART_HINTS_V99 = {
   throwin: 'Вбрасывание: стик + ПАС',
   goalkick: 'От ворот: стик + ПАС / УДАР'
 };
-function renderChips() {}
+function renderChips() {
+  const p = players[0]; let t = '';
+  const elPass = _uiElV57('bPass'), elCross = _uiElV57('bCross'), elChips = _uiElV57('chips');
+  if (elPass) elPass.classList.toggle('ready', !!(p && canPassFrom(p.cow)));
+  if (elCross) elCross.classList.toggle('ready', !!(settings.crossHint && settings.crossEnabled && p && canPassFrom(p.cow)));
+  if (state === 'play' || state === 'ready' || state === 'rule') {
+    const st = matchCfg.style || 'bal';
+    const camIdx = clamp(Number(settings.cam) || 0, 0, CAM_LABEL_V53.length - 1);
+    t += `<button type="button" class="chip chip-tac" data-a="cycleTactic" title="Сменить тактику (1/2/3/4)">${TACTIC_LABEL_V53[st] || TACTIC_LABEL_V53.bal}</button>`;
+    if (state === 'play') {
+      const trapOn = (matchCfg.liveTrapT || 0) > 0, pressOn = (matchCfg.livePressT || 0) > 0;
+      t += `<button type="button" class="chip chip-tac-live ${trapOn ? 'on' : ''}" data-a="liveTrap" title="Офсайдная ловушка (G / 5)">⬆ Ловушка [G]${trapOn ? ' ' + Math.ceil(matchCfg.liveTrapT / 60) + 'с' : ''}</button>`;
+      t += `<button type="button" class="chip chip-tac-live ${pressOn ? 'on' : ''}" data-a="livePress" title="Высокий прессинг (H / 6)">⚡ Прессинг [H]${pressOn ? ' ' + Math.ceil(matchCfg.livePressT / 60) + 'с' : ''}</button>`;
+    }
+    t += `<button type="button" class="chip chip-cam" data-a="cycleCam" title="Сменить камеру (C)">${CAM_LABEL_V53[camIdx]}</button>`;
+    if (matchWindV56 && matchWindV56.speed > 1.2) {
+      t += `<span class="chip chip-wind">💨 ${Math.round(matchWindV56.speed)} м/с ${matchWindV56.arrow}</span>`;
+    }
+    if (dynWeatherV70.active || curEnv.weather !== 'clear') {
+      const wTag = curEnv.weather === 'rain' ? '🌧 Дождь' : curEnv.weather === 'snow' ? '❄ Снег' : curEnv.weather === 'fog' ? '🌫 Туман' : '☀ Ясно';
+      t += `<span class="chip chip-wind">${wTag}${dynWeatherV70.active ? ' · дин.' : ''}</span>`;
+    }
+  }
+  if (state === 'rule' && restartStateV17) {
+    const r = restartStateV17;
+    const hint = r.type === 'corner' ? 'Угловой: стик + НАВЕС / ПАС / УДАР'
+      : r.type === 'throwin' ? 'Вбрасывание: стик + ПАС'
+      : r.type === 'goalkick' ? 'От ворот: стик + ПАС / УДАР'
+      : 'Штрафной: выбери цель и ударь';
+    t += `<span class="chip chip-restart">${hint}</span>`;
+    if (r.human && r.type !== 'goalkick') {
+      t += `<button type="button" class="chip chip-tac-live" data-a="swapRestartTakerV71" title="Сменить исполнителя (Q)">🔄 Бьёт: ${cbEsc(r.taker && r.taker.pname || 'Игрок')}</button>`;
+    }
+  }
+  if (state === 'play' && ball.holder && (!matchCfg.versus && ball.holder.team === 0)) {
+    t += `<span class="chip chip-tac-live on">🧤 ПАС / УДАР / НАВЕС — выбить мяч (${Math.max(1, Math.ceil(ball.holder.hold / 60))}с)</span>`;
+  }
+  if (state === 'play' && clock < _shotChipUntilV81 && ball._shotMetaV81) {
+    const sm = ball._shotMetaV81;
+    t += `<span class="chip chip-tac-live on">⚡ ${cbEsc(sm.tag)} · ${sm.kmh} км/ч (${sm.meters} м)</span>`;
+  }
+  if (chipTxt !== t) {
+    chipTxt = t;
+    if (elChips) elChips.innerHTML = t;
+  }
+}
 
 // ================== Повтор гола и CBREP1 кодек ==================
 const REC_CAP_V62 = 110;
@@ -700,5 +745,5 @@ function endReplay() {
   afterGoal();
 }
 const _nullBannerV116 = { innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } };
-const bannerEl = () => _nullBannerV116;
+const bannerEl = () => _uiElV57('banner') || _nullBannerV116;
 
